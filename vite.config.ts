@@ -173,7 +173,7 @@ const PANEL_CLUSTER: Record<string, PanelChunkName> = {
   InvestigationWarRoom: 'panels-intel',
   HeroSpotlight: 'panels-intel', Insights: 'panels-intel',
   LiveWebcams: 'panels-intel', McpData: 'panels-intel',
-  Monitor: 'panels-intel', PinnedWebcams: 'panels-intel',
+  Monitor: 'panels-intel', OpenWatchAlerts: 'panels-intel', PinnedWebcams: 'panels-intel',
   Prediction: 'panels-intel', ProgressCharts: 'panels-intel',
   RegionalIntelligenceBoard: 'panels-intel',
   Regulation: 'panels-intel',
