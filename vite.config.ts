@@ -586,6 +586,33 @@ function devApiSourceGuardPlugin(): Plugin {
   };
 }
 
+function devSwKillSwitchPlugin(): Plugin {
+  const source = `self.addEventListener('install',event=>{event.waitUntil(self.skipWaiting())});
+self.addEventListener('activate',event=>{event.waitUntil((async()=>{
+try{const keys=await caches.keys();await Promise.all(keys.map(key=>caches.delete(key)))}catch{}
+let unregistered=false;
+try{unregistered=await self.registration.unregister()}catch{}
+if(!unregistered)return;
+try{const clients=await self.clients.matchAll({type:'window',includeUncontrolled:true});await Promise.all(clients.map(client=>client.navigate(client.url).catch(()=>undefined)))}catch{}
+})())});
+`;
+  return {
+    name: 'wm-dev-sw-kill-switch',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const path = (req.url ?? '').split('?')[0]!;
+        if (path !== '/sw.js' || (req.method !== 'GET' && req.method !== 'HEAD')) return next();
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-store, max-age=0');
+        res.setHeader('Service-Worker-Allowed', '/');
+        res.end(req.method === 'HEAD' ? undefined : source);
+      });
+    },
+  };
+}
+
 /**
  * Vite dev server plugin for sebuf API routes.
  *
@@ -1223,6 +1250,7 @@ export default defineConfig(({ mode, command }) => {
       rssProxyPlugin(),
       miitNewsPlugin(),
       gpsjamDevPlugin(),
+      devSwKillSwitchPlugin(),
       sebufApiPlugin(),
       // Must stay after every plugin that serves /api/* in dev.
       devApiSourceGuardPlugin(),

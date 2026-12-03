@@ -841,7 +841,9 @@ if (!isDesktopRuntime() && swContainer) {
     });
   };
 
-  scheduleAfterFirstPaint(registerServiceWorker);
+  if (!import.meta.env.DEV) {
+    scheduleAfterFirstPaint(registerServiceWorker);
+  }
 }
 
 // --- SW/Cache Nuke Template ---

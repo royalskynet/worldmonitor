@@ -43,6 +43,21 @@ describe('Vite dev server /api source guard', () => {
     });
   }
 
+  it('serves a no-store JavaScript service-worker kill switch in dev', async () => {
+    for (const path of ['/sw.js', '/sw.js?v=dev']) {
+      const response = await fetch(origin + path);
+      const body = await response.text();
+      assert.equal(response.status, 200);
+      assert.match(response.headers.get('content-type') ?? '', /text\/javascript/);
+      assert.equal(response.headers.get('cache-control'), 'no-store, max-age=0');
+      assert.equal(response.headers.get('service-worker-allowed'), '/');
+      assert.match(body, /self\.registration\.unregister\(\)/);
+      assert.match(body, /caches\.delete\(key\)/);
+      assert.match(body, /client\.navigate\(client\.url\)/);
+      assert.doesNotMatch(body, /<!doctype html/i);
+    }
+  });
+
   it('still serves browser modules and leaves unknown /api paths to the next handler', async () => {
     const module = await fetch(`${origin}/src/main.ts`);
     assert.equal(module.status, 200);

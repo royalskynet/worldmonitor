@@ -33,6 +33,10 @@ describe('service worker registration timing', () => {
     assert.ok(calls[0].index > fnStart && calls[0].index < schedule, 'register() must sit between the function declaration and its scheduling');
   });
 
+  it('does not schedule registration in the Vite dev server', () => {
+    assert.match(mainSource, /if \(!import\.meta\.env\.DEV\) \{\s*scheduleAfterFirstPaint\(registerServiceWorker\);\s*\}/);
+  });
+
   it('keeps the update handler on the early path so it still sees lifecycle events', () => {
     const install = mainSource.indexOf('installSwUpdateHandler({ version: __APP_VERSION__, swContainer });');
     const fnStart = mainSource.indexOf('const registerServiceWorker = ');
