@@ -230,7 +230,7 @@ describe('reuse of a green pull request Test verdict on a main push', () => {
     assert.ok(used.length >= 4, 'expected test.yml to use local actions and scripts');
     for (const path of [...used, '.github/workflows/test.yml']) assert.match(path, TEST_INPUT, path);
     // Every Test input still blocks a push that changes it.
-    for (const path of ['package-lock.json', '.npmrc', 'vendor/x.js', 'scripts/download-node.sh', 'e2e/fetch-embeddings-model.ts', ...used]) assert.match(path, REUSE_BLOCKER, path);
+    for (const path of ['package-lock.json', '.npmrc', 'vendor/x.js', 'scripts/bundle-node-runtime.mjs', 'scripts/bundled-node-version', 'e2e/fetch-embeddings-model.ts', ...used]) assert.match(path, REUSE_BLOCKER, path);
     for (const path of ['.github/workflows/codeql.yml', 'src/app/App.ts']) assert.doesNotMatch(path, TEST_INPUT, path);
   });
 
