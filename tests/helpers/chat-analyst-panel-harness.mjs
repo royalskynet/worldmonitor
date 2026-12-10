@@ -112,9 +112,11 @@ async function loadChatAnalystPanel() {
     ['analyst-markdown-stub', `
       export function postProcessAnalystHtml(html) { return html; }
       export function balanceStreamingMarkdown(text) { return text; }
+      export function textDirection() { return 'ltr'; }
     `],
     ['marked-stub', `
       export const marked = { parse: (s) => s };
+      export class Marked { parse(s) { return s; } }
     `],
     ['dompurify-stub', `
       export default { sanitize: (s) => s };

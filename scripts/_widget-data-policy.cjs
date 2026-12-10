@@ -163,7 +163,6 @@ const RPCS = [
   { path: "/api/economic/v1/get-oil-inventories", group: "Energy & Commodities", params: "", holds: "US crude, SPR and gas stocks (8 weekly points each), EU gas storage, IEA stocks, refinery data" },
   { path: "/api/intelligence/v1/get-country-energy-profile", group: "Energy & Commodities", params: "country_code (ISO2, required)", holds: "Energy mix shares (coal, gas, oil, nuclear, renewables), import share, gas storage, power price" },
   { path: "/api/intelligence/v1/get-country-port-activity", group: "Energy & Commodities", params: "country_code (ISO2, required)", holds: "A country's ports: tanker calls in 30 days, trend %, import/export tanker DWT, anomaly flag" },
-  { path: "/api/intelligence/v1/compute-energy-shock", group: "Energy & Commodities", params: "country_code (ISO2), chokepoint_id (e.g. hormuz), disruption_pct (0-100), fuel_mode (oil|gas|both)", holds: "Modelled supply shortfall if a chokepoint is disrupted: crude loss kb/d, product deficits, cover days" },
   { path: "/api/conflict/v1/list-acled-events", group: "Conflict & Security", params: "country (ISO2), start, end (epoch ms)", holds: "ACLED conflict events: event type, country, location, date, fatalities" },
   { path: "/api/conflict/v1/list-ucdp-events", group: "Conflict & Security", params: "country (ISO2)", holds: "~2,300 UCDP conflict events (vs 150 in ucdpEvents): date, country, sides, deaths, violence type" },
   { path: "/api/conflict/v1/get-humanitarian-summary", group: "Conflict & Security", params: "country_code (ISO2, required)", holds: "Country conflict summary: event count, political violence events, fatalities, demonstrations, period" },
@@ -308,6 +307,7 @@ const EXCLUDED_RPC_ROUTES = {
   "/api/infrastructure/v1/reverse-geocode": "Utility: lat/lon to country lookup",
   "/api/infrastructure/v1/search-place": "Utility: place name to coordinates lookup for the satellite pass search",
   "/api/intelligence/v1/classify-event": "Pro-only (401 for the anonymous widget session)",
+  "/api/intelligence/v1/compute-energy-shock": "Pro-only (401 for the anonymous widget session)",
   "/api/intelligence/v1/get-china-decision-signals": "Same data as bootstrap key chinaDecisionSignals",
   "/api/intelligence/v1/get-country-coverage": "Pro-only (401 for the anonymous widget session)",
   "/api/intelligence/v1/get-country-intel-brief": "Pro-only (401 for the anonymous widget session)",
@@ -334,7 +334,7 @@ const EXCLUDED_RPC_ROUTES = {
   "/api/market/v1/get-sector-summary": "Same data as bootstrap key sectors (period param ignored)",
   "/api/market/v1/get-stock-analysis-history": "Pro-only (401 for the anonymous widget session)",
   "/api/market/v1/list-ai-tokens": "Same data as bootstrap key aiTokens",
-  "/api/market/v1/list-commodity-quotes": "Same data as bootstrap key commodityQuotes",
+  "/api/market/v1/list-commodity-quotes": "Same quotes as bootstrap key commodityQuotes (uncapped 5-minute intraday sparklines; bootstrap caps sparklines at 96 points)",
   "/api/market/v1/list-crypto-sectors": "Same data as bootstrap key cryptoSectors",
   "/api/market/v1/list-defi-tokens": "Same data as bootstrap key defiTokens",
   "/api/market/v1/list-etf-flows": "Same data as bootstrap key etfFlows",
@@ -427,7 +427,7 @@ const byGroup = (entries, line) => GROUPS
 const WIDGET_DATA_CATALOG = `## Option 1 — Bootstrap (pre-seeded, instant, matches dashboard panels exactly)
 Use: /api/bootstrap?keys=<key> (comma-separate several keys) — response shape: { data: { <key>: <array or object> } }
 PREFER this over RPCs whenever a key matches the user's topic.
-Quote keys (marketQuotes, commodityQuotes, cryptoQuotes, gulfQuotes) hold the current price, change % and a sparkline of recent prices with no dates; its interval varies by source (today's intraday ticks or the last few daily closes), so it is not a dated history; for dated daily closes use /api/market/v1/get-price-history (not crypto). commodityQuotes also carries sparklineStartAt, the first bar's time, and sparklineIntervalSeconds: 300 for the last 24 hours in 5-minute bars, 86400 for daily closes. Add params.symbols (comma-separated) to return only those quotes. commodityQuotes symbols: GC=F gold, SI=F silver, HG=F copper, PL=F platinum, PA=F palladium, CL=F WTI, BZ=F Brent, NG=F natural gas, TTF=F EU gas, ZW=F wheat, ZC=F corn, KC=F coffee, plus FX pairs such as EURUSD=X and USDJPY=X.
+Quote keys (marketQuotes, commodityQuotes, cryptoQuotes, gulfQuotes) hold the current price, change % and a sparkline of recent prices with no dates; its interval varies by source (today's intraday ticks or the last few daily closes), so it is not a dated history; for dated daily closes use /api/market/v1/get-price-history (not crypto). commodityQuotes also carries sparklineStartAt, the first bar's time, and sparklineIntervalSeconds: on /api/bootstrap intraday sparklines are capped at up to 96 points with sparklineIntervalSeconds scaled accordingly (e.g. 900 for 15-minute bars over 24 hours, 300 or 600 for shorter sessions, 86400 for daily closes). Add params.symbols (comma-separated) to return only those quotes. commodityQuotes symbols: GC=F gold, SI=F silver, HG=F copper, PL=F platinum, PA=F palladium, CL=F WTI, BZ=F Brent, NG=F natural gas, TTF=F EU gas, ZW=F wheat, ZC=F corn, KC=F coffee, plus FX pairs such as EURUSD=X and USDJPY=X.
 
 ${byGroup(BOOTSTRAP, entry => `- ${entry.key}: ${entry.holds}`)}
 

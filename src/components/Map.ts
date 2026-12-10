@@ -10,18 +10,19 @@ import { continuousTrack, pointNear, sweptSwath, type OrbitalTarget, type PassTr
 import { reservoirTone, statusLabel as reservoirStatusLabel } from './reservoir-levels-view';
 import * as topojson from 'topojson-client';
 import { escapeHtml } from '@/utils/sanitize';
+import { hasPlottableCoords } from '@/utils/plottable-coords';
 import { countPhrase, countryLabel, lookupLabel } from './map-popup-i18n';
 import { getCSSColor } from '@/utils';
 import type { Topology, GeometryCollection } from 'topojson-specification';
 import type { Feature, Geometry } from 'geojson';
-import type { MapLayers, Hotspot, NewsItem, NewsLocationMarker, InternetOutage, RelatedAsset, AssetType, AisDisruptionEvent, AisDensityZone, CableAdvisory, RepairShip, SocialUnrestEvent, MilitaryFlight, MilitaryVessel, MilitaryFlightCluster, MilitaryVesselCluster, NaturalEvent, CyberThreat, CableHealthRecord, MilitaryBase } from '@/types';
+import type { MapLayers, Hotspot, NewsItem, NewsLocationMarker, InternetOutage, RelatedAsset, AssetType, AisDisruptionEvent, AisDensityZone, CableAdvisory, RepairShip, SocialUnrestEvent, MilitaryFlight, MilitaryVessel, MilitaryFlightCluster, MilitaryVesselCluster, NaturalEvent, CyberThreat, CableHealthRecord, MilitaryBase, AIResearchLabSite } from '@/types';
 import type { AirportDelayAlert, PositionSample } from '@/services/aviation';
 import type { Earthquake } from '@/services/earthquakes';
 import { type IranEvent, getIranEventCssColor, getIranEventSize } from '@/services/conflict';
 import { getNaturalEventIcon } from '@/services/eonet';
 import type { WeatherAlert } from '@/services/weather';
 import type { RadiationObservation } from '@/services/radiation';
-import { getSeverityColor } from '@/services/weather';
+import { getSeverityColor, groupWeatherAlertsByPoint } from '@/services/weather';
 import { getThreatColor } from '@/services/threat-classifier';
 import { startSmartPollLoop, type SmartPollLoopHandle } from '@/services/smart-poll-loop';
 import { scheduleAfterFirstPaint, yieldToMain } from '@/utils/after-paint';
@@ -47,11 +48,12 @@ import {
 // off the eager @/config barrel and load only with this lazy renderer (#4404).
 import { STARTUP_HUBS, ACCELERATORS, TECH_HQS, CLOUD_REGIONS } from '@/config/tech-geo';
 import { AI_DATA_CENTERS } from '@/config/ai-datacenters';
-import { worldTopologyUrl, UNDERSEA_CABLES, NUCLEAR_FACILITIES, SANCTIONED_COUNTRIES, ECONOMIC_CENTERS, SPACEPORTS, CRITICAL_MINERALS } from '@/config/geo-map';
+import { AI_RESEARCH_LAB_SITES } from '@/config/ai-research-labs';
+import { worldTopologyUrl, UNDERSEA_CABLES, getCableSegments, NUCLEAR_FACILITIES, SANCTIONED_COUNTRIES, ECONOMIC_CENTERS, SPACEPORTS, CRITICAL_MINERALS } from '@/config/geo-map';
 import { mountWebcamPinButton } from '@/services/webcams/pinned-store';
 import type { WebcamEntry, WebcamCluster } from '@/generated/client/worldmonitor/webcam/v1/service_client';
 import { tokenizeForMatch, matchKeyword, findMatchingKeywords } from '@/utils/keyword-match';
-import { MapPopup } from './MapPopup';
+import { MapPopup, weatherPopupContent } from './MapPopup';
 import { fireDetectionPopupData } from './map-popup-fire';
 import type { CrossBorderData, CrossBorderPoint, DisplacementFlow, DisplacementEventsData, InternalDisplacementData } from '@/services/displacement';
 import { createCrossBorderMarker, crossBorderMarkerOffsets } from './cross-border-marker';
@@ -66,16 +68,17 @@ import {
   setGeoAlertGetter,
 } from '@/services/hotspot-escalation';
 import { getCachedCountryScoreValue } from '@/services/cached-risk-scores';
-import { getAlertsNearLocation } from '@/services/geo-convergence';
+import { getLoadedAlertsNearLocation } from '@/services/geo-convergence-lazy';
 import { getCountryAtCoordinates, getCountryMapBbox } from '@/services/country-geometry';
+import { ensurePipelineRoutes, getCachedPipelineRoutes, resolveStaticPipelineRoutes } from '@/services/pipeline-routes';
 import { installLongPressContextMenu, isMapControlTarget } from '@/utils/long-press';
-import { TIME_RANGE_MS, type TimeRange } from '@/utils/time-range';
+import { TIME_RANGE_MS, intervalOverlapsTimeRange, outageTimeRangeCutoff, type TimeRange } from '@/utils/time-range';
 
 import type { CountryClickPayload } from './DeckGLMap';
 import { getCurrentLanguageTag, initI18n, t } from '@/services/i18n';
 import type { ScenarioVisualState } from '@/config/scenario-templates';
 import { setTrustedHtml, trustedHtml } from '@/utils/dom-utils';
-import { renderLayerTruncationBadges } from '@/utils/layer-truncation-badge';
+import { renderLayerTruncationBadges, type LayerFeedCap } from '@/utils/layer-truncation-badge';
 import { isLowEndDevice } from '@/utils/device-tier';
 import {
   overlayMarkerPosition,
@@ -228,9 +231,11 @@ export class MapComponent {
       conflicts: { minZoom: 1, showLabels: 3 },
       economic: { minZoom: 2 },
       natural: { minZoom: 1, showLabels: 2 },
+      aiLabs: { minZoom: 0, showLabels: 3 },
     };
 
   private static readonly SVG_MARKER_DOM_ZOOM_LAYERS = new Set<keyof MapLayers>(['bases', 'nuclear']);
+  private static readonly OPT_IN_ZOOM_LAYERS = new Set<keyof MapLayers>(['bases', 'nuclear', 'economic']);
 
   private container: HTMLElement;
   private controlDisclosureCleanups: (() => void)[] = [];
@@ -238,6 +243,7 @@ export class MapComponent {
   private wrapper: HTMLElement;
   private overlays: HTMLElement;
   private controlsEl: HTMLElement | null = null;
+  private legendEl: HTMLElement | null = null;
   private mountedMapControl: HTMLElement | null = null;
   private markerSettleTimer: ReturnType<typeof setTimeout> | null = null;
   private clusterCanvas: HTMLCanvasElement;
@@ -274,6 +280,8 @@ export class MapComponent {
   private earthquakes: Earthquake[] = [];
   private newsLocations: NewsLocationMarker[] = [];
   private weatherAlerts: WeatherAlert[] = [];
+  /** The alerts behind each weather marker, keyed by the marker's alert (#11863). */
+  private weatherAlertGroups = new Map<WeatherAlert, WeatherAlert[]>();
   private radiationObservations: RadiationObservation[] = [];
   private outages: InternetOutage[] = [];
   private aisDisruptions: AisDisruptionEvent[] = [];
@@ -339,6 +347,11 @@ export class MapComponent {
   // Set in destroy(); guards render() (incl. the deferred first-paint callback and the
   // resize/visibility rAF callbacks) from running on a torn-down instance.
   private destroyed = false;
+  private unsubscribePipelineRoutes: (() => void) | null = null;
+  // Redraw when a route file arrives (oil and gas load separately); render(), as for military bases.
+  private readonly onPipelineRoutesLoaded = (): void => {
+    if (!this.destroyed) this.render();
+  };
   // Mobile loads the lighter 110m country topology (U6); passed in from MapContainer.
   private readonly isMobile: boolean;
   // Low-memory device (src/utils/device-tier.ts): static markers, smaller budget.
@@ -355,11 +368,14 @@ export class MapComponent {
   private overlayMarkerCut: Set<unknown> = new Set();
   // Pending settle-debounced budget re-plan; see scheduleOverlayBudgetReplan().
   private overlayBudgetReplanTimer: ReturnType<typeof setTimeout> | null = null;
+  // Pending settle-debounced marker tabIndex sweep; see scheduleInteractiveMarkerTabIndexSync().
+  private markerTabIndexSyncTimer: ReturnType<typeof setTimeout> | null = null;
   // Live news-flash nodes -> their expiry timer, insertion-ordered so the oldest
   // can be evicted when MAX_CONCURRENT_MAP_FLASHES is reached. Also lets destroy()
   // clear timers that would otherwise fire against a torn-down instance.
   private readonly activeFlashes = new Map<HTMLElement, ReturnType<typeof setTimeout>>();
   private overlayMarkerTruncation: Record<string, GlobeLayerTruncation> = {};
+  private layerFeedCaps: Record<string, LayerFeedCap> = {};
   // Truncated layer keys with no toggle row to disclose them on; see
   // updateLayerTruncationLabels().
   private overlayUndisclosedTruncation: string[] = [];
@@ -414,7 +430,8 @@ export class MapComponent {
 
   constructor(container: HTMLElement, initialState: MapState, options: MapComponentOptions = {}) {
     this.container = container;
-    this.state = initialState;
+    this.state = { ...initialState, layers: { ...initialState.layers } };
+    this.syncZoomOverridesForEnabledLayers();
     this.hotspots = [...INTEL_HOTSPOTS];
     const chrome = options.chrome ?? true;
     this.isMobile = options.isMobile ?? false;
@@ -597,6 +614,8 @@ export class MapComponent {
   }
 
   public destroy(): void {
+    this.unsubscribePipelineRoutes?.();
+    this.unsubscribePipelineRoutes = null;
     this.controlDisclosureCleanups.forEach(cleanup => cleanup());
     this.controlDisclosureCleanups = [];
     this.destroyed = true;
@@ -610,6 +629,10 @@ export class MapComponent {
     if (this.overlayBudgetReplanTimer !== null) {
       clearTimeout(this.overlayBudgetReplanTimer);
       this.overlayBudgetReplanTimer = null;
+    }
+    if (this.markerTabIndexSyncTimer !== null) {
+      clearTimeout(this.markerTabIndexSyncTimer);
+      this.markerTabIndexSyncTimer = null;
     }
     for (const [flash, timer] of this.activeFlashes) {
       clearTimeout(timer);
@@ -746,15 +769,15 @@ export class MapComponent {
       // already restricted to renderers: ['deck'] in LAYER_REGISTRY, which keeps
       // them out of the globe picker too.
       'ais', 'flights', 'aircraftEmergencies', 'gpsJamming',
-      'natural', 'weather', 'reservoirLevels',            // natural
+      'natural', 'fires', 'weather', 'reservoirLevels',   // natural; fires keeps a row to disclose its feed cap
       'economic',                                         // economic
       'waterways', 'displacement',
       'ciiChoropleth',                                    // Candidate only; SVG capability filter below omits it.
     ];
     const techLayers: (keyof MapLayers)[] = [
       'cables', 'datacenters', 'outages',                // tech infrastructure
-      'startupHubs', 'cloudRegions', 'accelerators', 'techHQs', 'techEvents', // tech ecosystem
-      'natural', 'weather',                               // natural events
+      'startupHubs', 'cloudRegions', 'accelerators', 'techHQs', 'techEvents', 'aiLabs', // tech ecosystem
+      'natural', 'fires', 'weather',                      // natural events
       'economic',                                         // economic/geographic
     ];
     const financeLayers: (keyof MapLayers)[] = [
@@ -816,6 +839,9 @@ export class MapComponent {
         const excess = activeBtns.slice(MAX_SVG_LAYERS);
         for (const btn of excess) {
           btn.classList.remove('active');
+          // toggleLayer() cannot find this chip yet on first load: the rail is
+          // not attached to this.container until createLayerToggles() returns.
+          btn.setAttribute('aria-pressed', 'false');
           const layer = btn.dataset.layer as keyof MapLayers | undefined;
           if (layer) this.toggleLayer(layer);
         }
@@ -842,6 +868,7 @@ export class MapComponent {
       const btn = document.createElement('button');
       btn.className = `layer-toggle ${this.state.layers[layer] ? 'active' : ''}`;
       btn.dataset.layer = layer;
+      btn.setAttribute('aria-pressed', String(Boolean(this.state.layers[layer])));
       btn.textContent = layerLabel;
       btn.addEventListener('click', () => {
         this.toggleLayer(layer);
@@ -978,6 +1005,7 @@ export class MapComponent {
       helpItem(label('cloudRegions'), 'techCloudRegions'),
       helpItem(label('techHQs'), 'techHQs'),
       helpItem(label('accelerators'), 'techAccelerators'),
+      helpItem(label('aiLabs'), 'techAILabs'),
       helpItem(label('techEvents'), 'techEvents'),
     ])}
         ${helpSection('infrastructure', [
@@ -1104,41 +1132,101 @@ export class MapComponent {
     this.container.querySelectorAll<HTMLButtonElement>('.layer-toggle').forEach((btn) => {
       const layer = btn.dataset.layer as keyof MapLayers | undefined;
       if (!layer) return;
-      btn.classList.toggle('active', this.state.layers[layer]);
+      const enabled = Boolean(this.state.layers[layer]);
+      btn.classList.toggle('active', enabled);
+      btn.setAttribute('aria-pressed', String(enabled));
     });
+  }
+
+  /**
+   * Seed the zoom override for opt-in layers that are on below their min zoom,
+   * so a persisted layer draws at global zoom (#12062). With `prevLayers`, only
+   * layers that newly turn on are seeded: an already-enabled layer keeps the
+   * override state toggleLayer() chose, so a user who enabled it zoomed in and
+   * then zoomed out still sees it auto-hide after an unrelated setLayers().
+   */
+  private syncZoomOverridesForEnabledLayers(prevLayers?: MapLayers): void {
+    for (const layer of MapComponent.OPT_IN_ZOOM_LAYERS) {
+      const thresholds = MapComponent.LAYER_ZOOM_THRESHOLDS[layer];
+      if (!thresholds) continue;
+      if (this.state.layers[layer] && prevLayers?.[layer]) continue;
+      if (this.state.layers[layer] && this.state.zoom < thresholds.minZoom) {
+        this.layerZoomOverrides[layer] = true;
+      } else if (!this.state.layers[layer]) {
+        delete this.layerZoomOverrides[layer];
+      }
+    }
   }
 
   private createLegend(): HTMLElement {
     const legend = document.createElement('div');
     legend.className = 'map-legend';
+    this.legendEl = legend;
+    this.updateLegend();
+    this.controlDisclosureCleanups.push(bindMapControlDisclosure(this.container, legend, 'legend', t('components.deckgl.legend.title')));
+    return legend;
+  }
+
+  private updateLegend(): void {
+    const legend = this.legendEl;
+    if (!legend) return;
+
+    const disclosure = legend.querySelector(':scope > .map-control-disclosure');
+    let html: string;
 
     if (SITE_VARIANT === 'tech') {
-      // Tech variant legend
-      setTrustedHtml(legend, trustedHtml(`
+      html = `
         <div class="map-legend-item"><span class="legend-dot" style="background:#8b5cf6"></span>${escapeHtml(t('components.deckgl.layers.techHQs'))}</div>
         <div class="map-legend-item"><span class="legend-dot" style="background:#06b6d4"></span>${escapeHtml(t('components.deckgl.layers.startupHubs'))}</div>
         <div class="map-legend-item"><span class="legend-dot" style="background:#f59e0b"></span>${escapeHtml(t('components.deckgl.layers.cloudRegions'))}</div>
         <div class="map-legend-item"><span class="map-legend-icon" style="color:#a855f7">📅</span>${escapeHtml(t('components.deckgl.layers.techEvents'))}</div>
         <div class="map-legend-item"><span class="map-legend-icon" style="color:#4ecdc4">💾</span>${escapeHtml(t('components.deckgl.layers.aiDataCenters'))}</div>
-      `, "legacy direct innerHTML migration"));
+      `;
     } else if (SITE_VARIANT === 'happy') {
-      // Happy variant legend — natural events only
-      setTrustedHtml(legend, trustedHtml(`
+      html = `
         <div class="map-legend-item"><span class="map-legend-icon earthquake">●</span>${escapeHtml(t('components.deckgl.layers.naturalEvents'))}</div>
-      `, "legacy direct innerHTML migration"));
+      `;
     } else {
-      // Geopolitical variant legend
-      setTrustedHtml(legend, trustedHtml(`
-        <div class="map-legend-item"><span class="legend-dot high"></span>${escapeHtml(t('popups.hotspot.levels.high'))}</div>
-        <div class="map-legend-item"><span class="legend-dot elevated"></span>${escapeHtml(t('popups.hotspot.levels.elevated'))}</div>
-        <div class="map-legend-item"><span class="legend-dot low"></span>${escapeHtml(t('popups.monitoring'))}</div>
-        <div class="map-legend-item"><span class="map-legend-icon conflict">⚔</span>${escapeHtml(t('modals.search.types.conflict'))}</div>
-        <div class="map-legend-item"><span class="map-legend-icon earthquake">●</span>${escapeHtml(t('modals.search.types.earthquake'))}</div>
-        <div class="map-legend-item"><span class="map-legend-icon apt">⚠</span>APT</div>
-      `, "legacy direct innerHTML migration"));
+      const items: string[] = [];
+      if (this.state.layers.hotspots) {
+        items.push(`<div class="map-legend-item"><span class="legend-dot high"></span>${escapeHtml(t('popups.hotspot.levels.high'))}</div>`);
+        items.push(`<div class="map-legend-item"><span class="legend-dot elevated"></span>${escapeHtml(t('popups.hotspot.levels.elevated'))}</div>`);
+        items.push(`<div class="map-legend-item"><span class="legend-dot low"></span>${escapeHtml(t('popups.monitoring'))}</div>`);
+      }
+      if (this.state.layers.conflicts) {
+        items.push(`<div class="map-legend-item"><span class="map-legend-icon conflict">⚔</span>${escapeHtml(t('modals.search.types.conflict'))}</div>`);
+      }
+      if (this.state.layers.natural) {
+        items.push(`<div class="map-legend-item"><span class="map-legend-icon earthquake">●</span>${escapeHtml(t('modals.search.types.earthquake'))}</div>`);
+      }
+      if (this.state.layers.weather) {
+        items.push(`<div class="map-legend-item"><span class="map-legend-icon apt">⚠</span>${escapeHtml(t('components.deckgl.layers.weatherAlerts'))}</div>`);
+      }
+      if (this.state.layers.bases) {
+        items.push(`<div class="map-legend-item"><span class="legend-dot" style="background:#3b82f6"></span>${escapeHtml(t('components.deckgl.layers.militaryBases'))}</div>`);
+      }
+      if (this.state.layers.nuclear) {
+        items.push(`<div class="map-legend-item"><span class="map-legend-icon">☢</span>${escapeHtml(t('components.deckgl.layers.nuclearSites'))}</div>`);
+      }
+      if (this.state.layers.protests) {
+        items.push(`<div class="map-legend-item"><span class="map-legend-icon">📢</span>${escapeHtml(t('components.deckgl.layers.protests'))}</div>`);
+      }
+      if (this.state.layers.fires) {
+        items.push(`<div class="map-legend-item"><span class="legend-dot fire"></span>${escapeHtml(t('components.deckgl.layers.fires'))}</div>`);
+      }
+      if (this.state.layers.cyberThreats) {
+        items.push(`<div class="map-legend-item"><span class="map-legend-icon apt">⚠</span>APT</div>`);
+      }
+      if (items.length === 0) {
+        items.push(`<div class="map-legend-item"><span class="legend-dot low"></span>${escapeHtml(t('popups.monitoring'))}</div>`);
+      }
+      html = items.join('');
     }
-    this.controlDisclosureCleanups.push(bindMapControlDisclosure(this.container, legend, 'legend', t('components.deckgl.legend.title')));
-    return legend;
+
+    setTrustedHtml(legend, trustedHtml(html, "legacy direct innerHTML migration"));
+    if (disclosure) {
+      legend.prepend(disclosure);
+    }
   }
 
   // A collapsed map (phones start with the map section hidden) has no size, so
@@ -1593,7 +1681,83 @@ export class MapComponent {
     }
   }
 
+  private makeInteractiveMarker(el: HTMLElement, label: string, focusKey?: string): void {
+    el.setAttribute('role', 'button');
+    el.tabIndex = 0;
+    el.dataset.interactiveMarker = '1';
+    el.setAttribute('aria-label', label);
+    el.title = label;
+    if (focusKey) el.dataset.overlayFocusKey = focusKey;
+    el.addEventListener('focus', () => {
+      if (this.container.scrollLeft !== 0 || this.container.scrollTop !== 0) {
+        this.container.scrollLeft = 0;
+        this.container.scrollTop = 0;
+      }
+    });
+    el.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        const rect = el.getBoundingClientRect();
+        el.dispatchEvent(new MouseEvent('click', {
+          bubbles: true,
+          cancelable: true,
+          clientX: rect.left + rect.width / 2,
+          clientY: rect.top + rect.height / 2,
+        }));
+      }
+    });
+  }
+
+  private updateInteractiveMarkerTabIndex(el: HTMLElement, width: number, height: number, tx: number, ty: number, zoom: number): void {
+    if (width <= 0 || height <= 0) return;
+    const x = Number.parseFloat(el.style.left);
+    const y = Number.parseFloat(el.style.top);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    const sx = tx + x * zoom;
+    const sy = ty + y * zoom;
+    const next = sx >= 0 && sx <= width && sy >= 0 && sy <= height ? 0 : -1;
+    if (el.tabIndex !== next) el.tabIndex = next;
+  }
+
+  /**
+   * Coalesce the off-screen tabIndex sweep to the end of a pan/zoom gesture.
+   * applyTransform() runs on every pointermove/wheel/inertia frame, where a pan
+   * must stay a pure CSS transform (see scheduleOverlayBudgetReplan()).
+   */
+  private scheduleInteractiveMarkerTabIndexSync(): void {
+    if (this.markerTabIndexSyncTimer !== null) clearTimeout(this.markerTabIndexSyncTimer);
+    this.markerTabIndexSyncTimer = setTimeout(() => {
+      this.markerTabIndexSyncTimer = null;
+      if (this.destroyed) return;
+      const { width, height } = this.getKnownContainerSize();
+      const zoom = this.state.zoom;
+      const tx = (width / 2) * (1 - zoom) + this.state.pan.x * zoom;
+      const ty = (height / 2) * (1 - zoom) + this.state.pan.y * zoom;
+      this.syncInteractiveMarkerTabIndexes(width, height, tx, ty, zoom);
+    }, MapComponent.OVERLAY_BUDGET_REPLAN_SETTLE_MS);
+  }
+
+  private syncInteractiveMarkerTabIndexes(width: number, height: number, tx: number, ty: number, zoom: number): void {
+    if (!this.overlays || width <= 0 || height <= 0) return;
+    const markers = this.overlays.querySelectorAll<HTMLElement>('[data-interactive-marker="1"]');
+    for (const el of markers) {
+      this.updateInteractiveMarkerTabIndex(el, width, height, tx, ty, zoom);
+    }
+  }
+
   private appendOverlay(node: Node): void {
+    if (node instanceof HTMLElement) {
+      if (!node.hasAttribute('aria-label') && node.title) {
+        node.setAttribute('aria-label', node.title);
+      }
+      if (node.dataset.interactiveMarker === '1') {
+        const { width, height } = this.getKnownContainerSize();
+        const zoom = this.state.zoom;
+        const tx = (width / 2) * (1 - zoom) + this.state.pan.x * zoom;
+        const ty = (height / 2) * (1 - zoom) + this.state.pan.y * zoom;
+        this.updateInteractiveMarkerTabIndex(node, width, height, tx, ty, zoom);
+      }
+    }
     (this.overlayAppendTarget ?? this.overlays).appendChild(node);
   }
 
@@ -1660,9 +1824,10 @@ export class MapComponent {
     const countryCount = this.baseLayerGroup.node()!.querySelectorAll('.country').length;
     const shouldRenderBase = !this.baseRendered || countryCount === 0 || width !== this.baseWidth || height !== this.baseHeight;
 
-    // Debug: log when base layer needs re-render
-    if (shouldRenderBase && countryCount === 0 && this.baseRendered) {
-      console.warn('[Map] Base layer missing countries, forcing re-render. countryFeatures:', this.countryFeatures?.length ?? 'null');
+    // Warn only when loaded country shapes went missing. Before the topology
+    // arrives, an empty base layer is expected and the load re-renders it.
+    if (shouldRenderBase && countryCount === 0 && this.baseRendered && this.countryFeatures?.length) {
+      console.warn('[Map] Base layer missing countries, forcing re-render. countryFeatures:', this.countryFeatures.length);
     }
 
     if (shouldRenderBase) {
@@ -1795,28 +1960,28 @@ export class MapComponent {
     yStart = 0
   ): void {
     const gridGroup = group.append('g').attr('class', 'grid');
+    const patternId = 'map-bg-grid-pattern';
+    const defs = gridGroup.append('defs');
+    const pattern = defs
+      .append('pattern')
+      .attr('id', patternId)
+      .attr('width', 20)
+      .attr('height', 20)
+      .attr('patternUnits', 'userSpaceOnUse');
+    pattern
+      .append('path')
+      .attr('d', 'M 20 0 L 0 0 0 20')
+      .attr('fill', 'none')
+      .attr('stroke', getCSSColor('--map-grid'))
+      .attr('stroke-width', 0.5);
 
-    for (let x = 0; x < width; x += 20) {
-      gridGroup
-        .append('line')
-        .attr('x1', x)
-        .attr('y1', yStart)
-        .attr('x2', x)
-        .attr('y2', yStart + height)
-        .attr('stroke', getCSSColor('--map-grid'))
-        .attr('stroke-width', 0.5);
-    }
-
-    for (let y = yStart; y < yStart + height; y += 20) {
-      gridGroup
-        .append('line')
-        .attr('x1', 0)
-        .attr('y1', y)
-        .attr('x2', width)
-        .attr('y2', y)
-        .attr('stroke', getCSSColor('--map-grid'))
-        .attr('stroke-width', 0.5);
-    }
+    gridGroup
+      .append('rect')
+      .attr('x', -width)
+      .attr('y', yStart - height)
+      .attr('width', width * 3)
+      .attr('height', height * 3)
+      .attr('fill', `url(#${patternId})`);
   }
 
   private getProjection(width: number, height: number): d3.GeoProjection {
@@ -1880,8 +2045,7 @@ export class MapComponent {
       const lineGenerator = d3
         .line<[number, number]>()
         .x((d) => projection(d)?.[0] ?? 0)
-        .y((d) => projection(d)?.[1] ?? 0)
-        .curve(d3.curveCardinal);
+        .y((d) => projection(d)?.[1] ?? 0);
 
       const isHighlighted = this.highlightedAssets.cable.has(cable.id);
       const cableAdvisory = this.getCableAdvisory(cable.id);
@@ -1890,10 +2054,16 @@ export class MapComponent {
       const healthClass = healthRecord?.status === 'fault' ? 'cable-health-fault' : healthRecord?.status === 'degraded' ? 'cable-health-degraded' : '';
       const highlightClass = isHighlighted ? 'asset-highlight asset-highlight-cable' : '';
 
+      const pathData = getCableSegments(cable)
+        .map((segment) => lineGenerator(segment))
+        .filter((d): d is string => Boolean(d))
+        .join(' ');
+      if (!pathData) return;
+
       const path = cableGroup
         .append('path')
         .attr('class', `cable-path ${advisoryClass} ${healthClass} ${highlightClass}`.trim())
-        .attr('d', lineGenerator(cable.points));
+        .attr('d', pathData);
 
       path.append('title').text(cable.name);
 
@@ -1913,8 +2083,14 @@ export class MapComponent {
   private renderPipelines(projection: d3.GeoProjection): void {
     if (!this.dynamicLayerGroup) return;
     const pipelineGroup = this.dynamicLayerGroup.append('g').attr('class', 'pipelines');
+    if (!this.destroyed) {
+      this.unsubscribePipelineRoutes?.();
+      this.unsubscribePipelineRoutes = ensurePipelineRoutes(this.onPipelineRoutesLoaded);
+    }
 
-    PIPELINES.forEach((pipeline) => {
+    // Catalog pipelines follow their GEM route where the route files have one; a multi-line
+    // route draws one path per line.
+    resolveStaticPipelineRoutes(PIPELINES, getCachedPipelineRoutes()).forEach((pipeline) => {
       const lineGenerator = d3
         .line<[number, number]>()
         .x((d) => projection(d)?.[0] ?? 0)
@@ -1922,7 +2098,7 @@ export class MapComponent {
         .curve(d3.curveCardinal.tension(0.5));
 
       const color = PIPELINE_COLORS[pipeline.type] || getCSSColor('--text-dim');
-      const opacity = 0.85;
+      const opacity = pipeline.approximate ? 0.45 : 0.85;
       const dashArray = pipeline.status === 'construction' ? '4,2' : 'none';
 
       const isHighlighted = this.highlightedAssets.pipeline.has(pipeline.id);
@@ -2200,9 +2376,10 @@ export class MapComponent {
       // the earthquake slice (3356f19c8) — this is the only other feed with a
       // per-marker data precondition; the `newsCount === 0` skips sit on exempt
       // groups, which are outside the budget entirely.
-      weather: layers.weather
-        ? this.filterByTime(this.weatherAlerts, (alert) => alert.onset).filter((alert) => alert.centroid)
-        : [],
+      // One entry per marker: alerts sharing a point draw one marker that opens
+      // all of them (#11863), so the budget counts that marker once and can
+      // never cut part of a group.
+      weather: layers.weather ? this.weatherMarkerAlerts() : [],
       news: this.newsLocations.filter((item) => {
         if (!Number.isFinite(item.lat) || !Number.isFinite(item.lon)) return false;
         if (this.state.timeRange === 'all') return true;
@@ -2215,7 +2392,16 @@ export class MapComponent {
       radiationObservations: layers.radiationWatch
         ? this.filterByTime(this.radiationObservations, (observation) => observation.observedAt)
         : [],
-      outages: layers.outages ? this.filterByTime(this.outages, (outage) => outage.pubDate) : [],
+      outages: layers.outages
+        ? (() => {
+          const now = Date.now();
+          const outageCutoff = outageTimeRangeCutoff(this.state.timeRange, now);
+          const inRange = outageCutoff == null
+            ? this.outages
+            : this.outages.filter((outage) => intervalOverlapsTimeRange(outage.pubDate, outage.endDate, outageCutoff, now));
+          return inRange.filter((outage) => hasPlottableCoords(outage.lat, outage.lon));
+        })()
+        : [],
       cableAdvisories: layers.cables ? this.filterByTime(this.cableAdvisories, (advisory) => advisory.reported) : [],
       flightDelays: layers.flights ? this.filterByTime(this.flightDelays, (delay) => delay.updatedAt) : [],
       militaryFlights: layers.military ? this.filterByTime(this.militaryFlights, (flight) => flight.lastSeen) : [],
@@ -2309,6 +2495,7 @@ export class MapComponent {
     if (layers.cloudRegions) add('cloudRegions', CLOUD_REGIONS);
     if (layers.techHQs) add('techHQs', TECH_HQS);
     if (layers.accelerators) add('accelerators', ACCELERATORS);
+    if (layers.aiLabs) add('aiLabs', AI_RESEARCH_LAB_SITES);
     if (layers.techEvents) add('techEvents', this.techEvents);
     if (layers.displacement) {
       add('displacement', this.crossBorderPoints);
@@ -2435,6 +2622,48 @@ export class MapComponent {
     return dot;
   }
 
+  private createAILabMarker(site: AIResearchLabSite, pos: [number, number]): HTMLElement {
+    const names = site.labs.map(lab => lab.name);
+    const marker = document.createElement('button');
+    marker.type = 'button';
+    marker.className = 'ai-lab-marker';
+    marker.dataset.overlayFocusKey = `ai-lab:${site.id}`;
+    marker.style.left = `${pos[0]}px`;
+    marker.style.top = `${pos[1]}px`;
+    marker.setAttribute('aria-label', [names.join(', '), site.city].filter(Boolean).join(' — '));
+
+    const icon = document.createElement('span');
+    icon.className = 'ai-lab-icon';
+    icon.textContent = '🤖';
+    marker.appendChild(icon);
+
+    // Always built; CSS hides it below zoom 3 (LAYER_ZOOM_THRESHOLDS), so a zoom
+    // across that line needs no overlay rebuild.
+    const label = document.createElement('span');
+    label.className = 'ai-lab-label';
+    label.textContent = names.length > 1 ? `${names[0]} +${names.length - 1}` : names[0] ?? '';
+    marker.appendChild(label);
+
+    marker.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const rect = this.container.getBoundingClientRect();
+      // Enter and Space click with no pointer position, so anchor on the marker itself.
+      const at = e.detail === 0 ? marker.getBoundingClientRect() : null;
+      this.popup.show({
+        type: 'aiLab', data: site,
+        x: (at ? at.left + at.width / 2 : e.clientX) - rect.left, y: (at ? at.top + at.height / 2 : e.clientY) - rect.top,
+      });
+    });
+    return marker;
+  }
+
+  /** The time-filtered weather alerts one marker per point: each group's most severe alert. */
+  private weatherMarkerAlerts(): WeatherAlert[] {
+    const groups = groupWeatherAlertsByPoint(this.filterByTime(this.weatherAlerts, (alert) => alert.onset));
+    this.weatherAlertGroups = new Map(groups.map((group) => [group[0]!, group]));
+    return groups.map((group) => group[0]!);
+  }
+
   /** True when this render pass withheld `marker` under the overlay budget (#7112). */
   private isOverlayMarkerCut(marker: unknown): boolean {
     return this.overlayMarkerCut.size > 0 && this.overlayMarkerCut.has(marker);
@@ -2457,7 +2686,7 @@ export class MapComponent {
    * writes would restyle the toggle rows each time (#5080).
    *
    * A layer the budget trimmed that has no toggle row in this variant's picker
-   * (`fires` outside the energy/commodity variants, `webcams`, `radiationWatch`,
+   * (`fires` in the finance/happy variants, `webcams`, `radiationWatch`,
    * `spaceports`) has nowhere to show a badge. Those stay budgeted — an
    * unbounded feed is what #7112 is about, and `toMapFires` caps nothing — but
    * the cut is recorded on `overlayUndisclosedTruncation` and surfaced through
@@ -2481,21 +2710,21 @@ export class MapComponent {
       // Recomputed on every pass rather than latched: the key latch below only
       // advances when badges were actually written, so a map that never has a
       // rail would otherwise keep a stale set once truncation changed or cleared.
-      this.overlayUndisclosedTruncation = Object.keys(this.overlayMarkerTruncation);
+      this.overlayUndisclosedTruncation = [...new Set([...Object.keys(this.overlayMarkerTruncation), ...Object.keys(this.layerFeedCaps)])];
       this.renderCompactTruncationSummary();
       return;
     }
 
-    const key = Object.entries(this.overlayMarkerTruncation)
-      .map(([layer, counts]) => `${layer}:${counts.shown}/${counts.total}`)
-      .sort()
-      .join(',');
+    const key = [
+      ...Object.entries(this.overlayMarkerTruncation).map(([layer, counts]) => `${layer}:${counts.shown}/${counts.total}`),
+      ...Object.entries(this.layerFeedCaps).map(([layer, cap]) => `feed:${layer}:${cap.sent}/${cap.total}`),
+    ].sort().join(',');
     // Same key means the same truncation, so the badges and the undisclosed set
     // are both already correct. Latching only after the write above is what lets
     // a render that ran before the rail existed be redone once it appears.
     if (key === this.lastTruncationLabelKey) return;
     this.lastTruncationLabelKey = key;
-    const { undisclosed } = renderLayerTruncationBadges(root, this.overlayMarkerTruncation, 'pan');
+    const { undisclosed } = renderLayerTruncationBadges(root, this.overlayMarkerTruncation, 'pan', this.layerFeedCaps);
     this.overlayUndisclosedTruncation = undisclosed;
     this.renderCompactTruncationSummary(this.overlayMarkerTruncation.news ? [this.overlayMarkerTruncation.news] : []);
   }
@@ -2565,6 +2794,7 @@ export class MapComponent {
 
   private renderOverlays(projection: d3.GeoProjection): void {
     this.overlayRenderCount += 1;
+    const focusKey = this.captureOverlayFocus();
     setTrustedHtml(this.overlays, trustedHtml('', "legacy direct innerHTML migration"));
     this.labelVisibilityScheduled = false;
     const slices = this.overlayFeedSlices();
@@ -2766,6 +2996,7 @@ export class MapComponent {
 
         const clickArea = document.createElement('div');
         clickArea.className = 'conflict-click-area';
+        this.makeInteractiveMarker(clickArea, zone.name, `conflict:${zone.id}`);
         clickArea.style.left = `${centerPos[0] - 40}px`;
         clickArea.style.top = `${centerPos[1] - 20}px`;
         clickArea.style.width = '80px';
@@ -2832,6 +3063,7 @@ export class MapComponent {
 
         const div = document.createElement('div');
         div.className = 'hotspot';
+        this.makeInteractiveMarker(div, spot.name, `hotspot:${spot.id}`);
         div.style.left = `${pos[0]}px`;
         div.style.top = `${pos[1]}px`;
 
@@ -2868,6 +3100,7 @@ export class MapComponent {
         const div = document.createElement('div');
         const isHighlighted = this.highlightedAssets.base.has(base.id);
         div.className = `base-marker ${base.type}${isHighlighted ? ' asset-highlight asset-highlight-base' : ''}`;
+        this.makeInteractiveMarker(div, base.name, `base:${base.id}`);
         div.style.left = `${pos[0]}px`;
         div.style.top = `${pos[1]}px`;
 
@@ -2909,11 +3142,12 @@ export class MapComponent {
         const size = Math.max(8, eq.magnitude * 3);
         const div = document.createElement('div');
         div.className = 'earthquake-marker';
+        div.dataset.magnitude = String(eq.magnitude);
+        this.makeInteractiveMarker(div, `M${eq.magnitude.toFixed(1)} - ${eq.place}`, `eq:${eq.id}`);
         div.style.left = `${pos[0]}px`;
         div.style.top = `${pos[1]}px`;
         div.style.width = `${size}px`;
         div.style.height = `${size}px`;
-        div.title = `M${eq.magnitude.toFixed(1)} - ${eq.place}`;
 
         const label = document.createElement('div');
         label.className = 'earthquake-label';
@@ -2969,21 +3203,28 @@ export class MapComponent {
       });
     }
 
-    // Weather Alerts (severity icons)
+    // Weather Alerts (severity icons): one marker per point, showing its most
+    // severe alert and opening every alert there (#11863).
     if (this.state.layers.weather) {
       slices.weather.forEach((alert) => {
         if (this.isOverlayMarkerCut(alert)) return;
+        const group = this.weatherAlertGroups.get(alert) ?? [alert];
         const pos = projection(alert.centroid as [number, number]);
         if (!pos) return;
 
         const div = document.createElement('div');
         div.className = `weather-marker ${alert.severity.toLowerCase()}`;
+        const weatherLabel = alert.areaDesc ? `${alert.event} - ${alert.areaDesc}` : alert.event;
+        const [wLon, wLat] = alert.centroid as [number, number];
+        const weatherKey = `weather:${wLon.toFixed(3)},${wLat.toFixed(3)}`;
+        this.makeInteractiveMarker(div, weatherLabel, weatherKey);
         div.style.left = `${pos[0]}px`;
         div.style.top = `${pos[1]}px`;
         div.style.borderColor = getSeverityColor(alert.severity);
 
         const icon = document.createElement('div');
         icon.className = 'weather-icon';
+        icon.setAttribute('aria-hidden', 'true');
         icon.textContent = '⚠';
         div.appendChild(icon);
 
@@ -2991,8 +3232,7 @@ export class MapComponent {
           e.stopPropagation();
           const rect = this.container.getBoundingClientRect();
           this.popup.show({
-            type: 'weather',
-            data: alert,
+            ...weatherPopupContent(group),
             x: e.clientX - rect.left,
             y: e.clientY - rect.top,
           });
@@ -3441,6 +3681,16 @@ export class MapComponent {
         });
 
         this.appendOverlay(div);
+      });
+    }
+
+    // AI research labs (🤖 icons), one per site
+    if (this.state.layers.aiLabs) {
+      AI_RESEARCH_LAB_SITES.forEach((site) => {
+        if (this.isOverlayMarkerCut(site)) return;
+        const pos = projection([site.lon, site.lat]);
+        if (!pos) return;
+        this.appendOverlay(this.createAILabMarker(site, pos));
       });
     }
 
@@ -4039,11 +4289,13 @@ export class MapComponent {
 
         const div = document.createElement('div');
         div.className = `nat-event-marker ${event.category}`;
+        this.makeInteractiveMarker(div, event.title, `nat:${event.id}`);
         div.style.left = `${pos[0]}px`;
         div.style.top = `${pos[1]}px`;
 
         const icon = document.createElement('div');
         icon.className = 'nat-event-icon';
+        icon.setAttribute('aria-hidden', 'true');
         icon.textContent = getNaturalEventIcon(event.category);
         div.appendChild(icon);
 
@@ -4143,7 +4395,29 @@ export class MapComponent {
     } finally {
       this.overlayAppendTarget = previousTarget;
       this.overlays.appendChild(fragment);
+      this.restoreOverlayFocus(focusKey);
       this.armMarkerSettle();
+    }
+  }
+
+  /**
+   * A rebuild replaces every overlay node, which would drop a keyboard user's
+   * focus to the page. Markers that carry `data-overlay-focus-key` get focus
+   * back on their replacement.
+   */
+  private captureOverlayFocus(): string | null {
+    const active = document.activeElement;
+    if (!(active instanceof HTMLElement) || !this.overlays.contains(active)) return null;
+    return active.closest<HTMLElement>('[data-overlay-focus-key]')?.dataset.overlayFocusKey ?? null;
+  }
+
+  private restoreOverlayFocus(key: string | null): void {
+    if (!key) return;
+    for (const el of this.overlays.querySelectorAll<HTMLElement>('[data-overlay-focus-key]')) {
+      if (el.dataset.overlayFocusKey === key) {
+        el.focus({ preventScroll: true });
+        return;
+      }
     }
   }
 
@@ -4695,7 +4969,7 @@ export class MapComponent {
 
   public initEscalationGetters(): void {
     setCIIGetter(getCachedCountryScoreValue);
-    setGeoAlertGetter(getAlertsNearLocation);
+    setGeoAlertGetter(getLoadedAlertsNearLocation);
   }
 
   public updateMilitaryForEscalation(flights: MilitaryFlight[], vessels: MilitaryVessel[]): void {
@@ -4771,6 +5045,8 @@ export class MapComponent {
       btn?.classList.toggle('active', isEnabled);
       btn?.classList.remove('loading');
     }
+    btn?.setAttribute('aria-pressed', String(isEnabled));
+    this.updateLegend?.();
 
     this.onLayerChange?.(layer, this.state.layers[layer], source);
     // Defer render to next frame to avoid blocking the click handler
@@ -4813,6 +5089,7 @@ export class MapComponent {
     } else {
       btn.classList.remove('active');
     }
+    btn.setAttribute('aria-pressed', String(Boolean(this.state.layers[layer])));
   }
 
   public onStateChanged(callback: (state: MapState) => void): void {
@@ -5020,8 +5297,10 @@ export class MapComponent {
       } else {
         delete this.layerZoomOverrides[layer];
       }
-      const btn = document.querySelector(`[data-layer="${layer}"]`);
+      const btn = this.container.querySelector(`.layer-toggle[data-layer="${layer}"]`);
       btn?.classList.add('active');
+      btn?.setAttribute('aria-pressed', 'true');
+      this.updateLegend?.();
       this.onLayerChange?.(layer, true, 'programmatic');
       this.render();
     }
@@ -5070,6 +5349,7 @@ export class MapComponent {
     const ty = centerOffsetY + this.state.pan.y * zoom;
 
     this.wrapper.style.transform = `translate(${tx}px, ${ty}px) scale(${zoom})`;
+    this.scheduleInteractiveMarkerTabIndexSync();
 
     // Set CSS variable for counter-scaling labels/markers
     // Labels: max 1.5x scale, so counter-scale = min(1.5, zoom) / zoom
@@ -5202,7 +5482,7 @@ export class MapComponent {
         this.wrapper.setAttribute(labelsHiddenAttr, 'true');
       }
 
-      const btn = document.querySelector(`[data-layer="${layer}"]`);
+      const btn = this.container?.querySelector(`.layer-toggle[data-layer="${layer}"]`);
       const autoHidden = enabled && !override && zoom < thresholds.minZoom;
       btn?.classList.toggle('auto-hidden', autoHidden);
     });
@@ -5245,7 +5525,8 @@ export class MapComponent {
         else if (marker?.classList.contains('elevated')) priority = 3;
         else priority = 2;
       } else if (parent?.classList.contains('earthquake-marker')) {
-        priority = 4;
+        const mag = Number((parent as HTMLElement).dataset.magnitude) || 0;
+        priority = 4 + Math.min(mag, 10) / 10;
       } else if (parent?.classList.contains('weather-marker')) {
         if (parent.classList.contains('extreme')) priority = 5;
         else if (parent.classList.contains('severe')) priority = 4;
@@ -5262,21 +5543,22 @@ export class MapComponent {
     labelRects.sort((a, b) => b.priority - a.priority);
 
     const visibleRects: DOMRect[] = [];
-    const minDistance = 30 / zoom;
+    const minDistance = zoom < 2 ? 30 / zoom : 2;
 
-    labelRects.forEach(({ el, rect, priority }) => {
-      const overlaps = visibleRects.some((vr) => {
+    labelRects.forEach(({ el, rect }) => {
+      const hasArea = rect.width > 0 && rect.height > 0;
+      const overlaps = hasArea && visibleRects.some((vr) => {
         const dx = Math.abs((rect.left + rect.width / 2) - (vr.left + vr.width / 2));
         const dy = Math.abs((rect.top + rect.height / 2) - (vr.top + vr.height / 2));
         return dx < (rect.width + vr.width) / 2 + minDistance &&
           dy < (rect.height + vr.height) / 2 + minDistance;
       });
 
-      if (overlaps && zoom < 2) {
-        el.style.opacity = priority >= 4 ? '0.7' : '0';
+      if (overlaps) {
+        el.style.opacity = '0';
       } else {
         el.style.opacity = '1';
-        visibleRects.push(rect);
+        if (hasArea) visibleRects.push(rect);
       }
     });
   }
@@ -5717,10 +5999,13 @@ export class MapComponent {
   }
 
   public setLayers(layers: MapLayers): void {
-    const prevCyber = this.state.layers.cyberThreats;
+    const prevLayers = this.state.layers;
+    const prevCyber = prevLayers.cyberThreats;
     this.state.layers = { ...layers };
+    this.syncZoomOverridesForEnabledLayers(prevLayers);
     if (this.state.layers.cyberThreats && !prevCyber && !this.aptGroupsLoaded) this.loadAptGroups();
     this.syncLayerButtons();
+    this.updateLegend?.();
     this.render();
   }
 
@@ -5848,9 +6133,11 @@ export class MapComponent {
     this.render();
   }
 
-  public setFires(fires: Array<{ lat: number; lon: number; brightness: number; frp: number; confidence: number; region: string; acq_date: string; daynight: string; detected_at?: number; satellite?: string; source?: string }>): void {
+  public setFires(fires: Array<{ lat: number; lon: number; brightness: number; frp: number; confidence: number; region: string; acq_date: string; daynight: string; detected_at?: number; satellite?: string; source?: string }>, feedCap: LayerFeedCap | null = null): void {
     this.firmsFireData = fires;
+    this.layerFeedCaps = feedCap ? { fires: feedCap } : {};
     this.render();
+    this.updateLayerTruncationLabels();
   }
 
   public setWebcams(markers: Array<WebcamEntry | WebcamCluster>): void {

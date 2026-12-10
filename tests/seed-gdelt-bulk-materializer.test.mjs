@@ -50,6 +50,7 @@ function exportRow({
   id = 'event-1',
   timestamp = '20260730120000',
   country = 'SU',
+  url = `https://example.com/${id}`,
 }) {
   const fields = Array.from({ length: 61 }, () => '');
   fields[0] = id;
@@ -64,7 +65,7 @@ function exportRow({
   fields[34] = '-3';
   fields[53] = country;
   fields[59] = timestamp;
-  fields[60] = `https://example.com/${id}`;
+  fields[60] = url;
   return fields.join('\t');
 }
 
@@ -362,6 +363,77 @@ describe('seed-gdelt-bulk-materializer fetch integration', () => {
     assert.deepEqual(replay._dyads, first._dyads);
     assert.equal(first._dyads.days['2026-07-30'].pairs.usa_russia.intensity, 10);
   });
+  it('ranks outlets the dashboard carries first in the published topic list (#12042)', async () => {
+    const record = (id, source, title) => ({
+      id,
+      date: '2026-07-30T12:00:00.000Z',
+      url: `http://${source}/${id}`,
+      source,
+      title,
+      image: '',
+      tone: -1,
+      themes: ['MILITARY'],
+      locations: [],
+    });
+    const result = await fetchMaterializedGdelt({
+      _repairDyadHistory: noDyadRepair,
+      _repairCountryEventsHistory: noDyadRepair,
+      _now: () => Date.parse('2026-07-30T12:05:00Z'),
+      _readSnapshot: async () => null,
+      _fetchFiles: async () => materializationFiles({
+        records: [
+          record('a', 'aa.example', 'Troops deploy to the border'),
+          record('b', 'carried.example', 'Army reinforces the border'),
+        ],
+      }),
+      _loadCarriedOutletMatcher: () => (source) => source === 'carried.example',
+    });
+    assert.deepEqual(
+      result.topics.find((topic) => topic.id === 'military').articles.map((article) => article.source),
+      ['carried.example', 'aa.example'],
+    );
+  });
+  it('keeps a row the gate admitted on a corroborated word through the next run (#12042)', async () => {
+    const record = (id, timestamp, title) => ({
+      id,
+      date: `${timestamp.slice(0, 4)}-${timestamp.slice(4, 6)}-${timestamp.slice(6, 8)}T${timestamp.slice(8, 10)}:${timestamp.slice(10, 12)}:00.000Z`,
+      url: `https://example.com/${id}`,
+      source: 'example.com',
+      title,
+      image: '',
+      tone: -1,
+      themes: ['MILITARY'],
+      locations: [],
+    });
+    const first = await fetchMaterializedGdelt({
+      _repairDyadHistory: noDyadRepair,
+      _repairCountryEventsHistory: noDyadRepair,
+      _now: () => Date.parse('2026-07-30T12:05:00Z'),
+      _readSnapshot: async () => null,
+      _fetchFiles: async () => materializationFiles({
+        records: [record('strike', '20260730120000', 'Israeli strike hits Gaza City')],
+      }),
+    });
+    assert.equal(first._state.topicGate, 'headline-v1');
+    const second = await fetchMaterializedGdelt({
+      _repairDyadHistory: noDyadRepair,
+      _repairCountryEventsHistory: noDyadRepair,
+      _now: () => Date.parse('2026-07-30T12:20:00Z'),
+      _readSnapshot: async (key) => {
+        if (key === GDELT_BULK_STATE_KEY) return first._state;
+        if (key === GDELT_INTEL_KEY) return first;
+        return null;
+      },
+      _fetchFiles: async () => materializationFiles({
+        timestamp: '20260730121500',
+        records: [record('troops', '20260730121500', 'Troops reach the border')],
+      }),
+    });
+    assert.deepEqual(
+      second.topics.find((topic) => topic.id === 'military').articles.map((article) => article.url),
+      ['https://example.com/troops', 'https://example.com/strike'],
+    );
+  });
   it('accepts a cohort GDELT published before its nominal timestamp', async () => {
     // GDELT lists 193000 at ~19:18:45; a run starting then crashed every
     // retry with "Invalid dyad cohort timestamp" (seed-gdelt-intel, 2026-10-03).
@@ -472,6 +544,45 @@ describe('seed-gdelt-bulk-materializer fetch integration', () => {
       ['gdelt-event-event-1', 'gdelt-event-prior'],
     );
     assert.equal(result.topics.find((topic) => topic.id === 'military').articles.length, 1);
+  });
+
+  it('gives a conflict event the headline of its source article when the headline names its country (#12015)', async () => {
+    const longTail = ' after talks collapse'.repeat(20);
+    const result = await fetchMaterializedGdelt({
+      _repairDyadHistory: noDyadRepair,
+      _repairCountryEventsHistory: noDyadRepair,
+      _now: () => Date.parse('2026-07-30T12:05:00Z'),
+      _readSnapshot: async () => null,
+      _fetchFiles: async () => [
+        {
+          descriptor: { kind: 'gkg', timestamp: '20260730120000' },
+          csv: [
+            gkgRow({}),
+            gkgRow({ id: 'gkg-sudan', url: 'https://example.com/named', title: 'Sudanese army shells RSF positions in El Fasher' }),
+            gkgRow({ id: 'gkg-ohio', url: 'https://example.com/elsewhere', title: 'Family remembers Springfield father shot outside store' }),
+            gkgRow({ id: 'gkg-long', url: 'https://example.com/long', title: `Sudan ceasefire breaks down${longTail}` }),
+          ].join('\n'),
+        },
+        {
+          descriptor: { kind: 'export', timestamp: '20260730120000' },
+          csv: [
+            exportRow({ id: 'named' }),
+            exportRow({ id: 'elsewhere' }),
+            exportRow({ id: 'long' }),
+            exportRow({ id: 'no-article' }),
+            exportRow({ id: 'fragment', url: 'https://EXAMPLE.com/named#comments' }),
+          ].join('\n'),
+        },
+      ],
+    });
+
+    const titles = Object.fromEntries(result._conflict.events.map((event) => [event.id, event.title]));
+    assert.equal(titles['gdelt-event-named'], 'Sudanese army shells RSF positions in El Fasher');
+    assert.equal(titles['gdelt-event-elsewhere'], undefined, 'a headline that does not name the country is not attached');
+    assert.equal(titles['gdelt-event-no-article'], undefined);
+    assert.equal(titles['gdelt-event-fragment'], 'Sudanese army shells RSF positions in El Fasher', 'the export URL is matched in the GKG URL form');
+    assert.ok(titles['gdelt-event-long'].startsWith('Sudan ceasefire breaks down after talks collapse'));
+    assert.ok(titles['gdelt-event-long'].length <= 200, `headline is capped; got ${titles['gdelt-event-long'].length}`);
   });
 
   it('reads the previous per-country index from its own key and merges the cohort into it (#7748)', async () => {
@@ -833,7 +944,15 @@ describe('seed-gdelt-bulk-materializer publication cohort', () => {
       },
     });
 
-    assert.deepEqual(outcome, { completionState: 'OK' });
+    assert.deepEqual(outcome, {
+      completionState: 'OK',
+      freshnessMetaPatch: {
+        sourceState: 'ok',
+        errorCode: null,
+        lastSourceFailureCode: null,
+        consecutiveSourceFailures: 0,
+      },
+    });
     assert.equal(writes.filter(({ key }) => key.startsWith('gdelt:intel:')).length, 12);
     for (const key of [
       GDELT_BULK_CONFLICT_KEY,
@@ -885,6 +1004,7 @@ describe('seed-gdelt-bulk-materializer publication cohort', () => {
     const outcome = await afterPublish(data, undefined, {
       _writeExtraKey: async () => undefined,
       _writeExtraKeyWithMeta: async (key) => (key === GDELT_BULK_COUNTRY_ARTICLES_KEY ? false : true),
+      _readExistingSeedMeta: async () => null,
       _writeActivationMarker: async () => { marked += 1; },
     });
     assert.equal(marked, 0, 'a rejected index metadata write must not activate the probe');
@@ -894,6 +1014,7 @@ describe('seed-gdelt-bulk-materializer publication cohort', () => {
     await afterPublish(data, undefined, {
       _writeExtraKey: async (key) => { if (key === GDELT_BULK_UNREST_KEY) throw new Error('unrest down'); },
       _writeExtraKeyWithMeta: async () => true,
+      _readExistingSeedMeta: async () => null,
       _writeActivationMarker: async () => { marked += 1; },
     });
     assert.equal(marked, 1, 'a failed sibling write does not hold the index probe pending');
@@ -936,6 +1057,7 @@ describe('seed-gdelt-bulk-materializer publication cohort', () => {
         return undefined;
       },
       _writeExtraKeyWithMeta: async () => false,
+      _readExistingSeedMeta: async () => null,
     });
     await new Promise((resolve) => setImmediate(resolve));
     assert.equal(stateWritten, false);
@@ -946,7 +1068,9 @@ describe('seed-gdelt-bulk-materializer publication cohort', () => {
     // (#5478 / #5863 review). The cursor stays unwritten so the cohort replays.
     const outcome = await publish;
     assert.equal(outcome.completionState, 'DEGRADED');
-    assert.equal(outcome.freshnessMetaPatch.status, 'error');
+    assert.equal(outcome.freshnessMetaPatch.sourceState, 'degraded');
+    assert.equal(outcome.freshnessMetaPatch.errorCode, 'GDELT_BULK_OUTPUTS_INCOMPLETE');
+    assert.equal(outcome.freshnessMetaPatch.consecutiveSourceFailures, 1);
     assert.equal(outcome.freshnessMetaPatch.errorReason, 'gdelt_bulk_outputs_incomplete');
     assert.equal(slowWriteSettled, true);
     assert.equal(stateWritten, false);
@@ -969,6 +1093,7 @@ describe('seed-gdelt-bulk-materializer publication cohort', () => {
         return undefined;
       },
       _writeExtraKeyWithMeta: async () => true,
+      _readExistingSeedMeta: async () => null,
     });
     await new Promise((resolve) => setImmediate(resolve));
     assert.equal(stateWritten, false);
@@ -987,9 +1112,56 @@ describe('seed-gdelt-bulk-materializer publication cohort', () => {
         return undefined;
       },
       _writeExtraKeyWithMeta: async () => true,
+      _readExistingSeedMeta: async () => ({
+        lastSourceFailureCode: 'GDELT_BULK_OUTPUTS_INCOMPLETE',
+        consecutiveSourceFailures: 1,
+      }),
     });
     assert.equal(outcome.completionState, 'DEGRADED');
+    assert.equal(outcome.freshnessMetaPatch.sourceState, 'degraded');
+    assert.equal(outcome.freshnessMetaPatch.errorCode, 'GDELT_BULK_CURSOR_WRITE_FAILED');
+    assert.equal(outcome.freshnessMetaPatch.consecutiveSourceFailures, 2);
     assert.equal(outcome.freshnessMetaPatch.errorReason, 'gdelt_bulk_cursor_write_failed');
+
+    const failedHistory = await afterPublish(data, undefined, {
+      _writeExtraKey: async (key) => {
+        if (key === GDELT_BULK_STATE_KEY) throw new Error('cursor write failed');
+        return undefined;
+      },
+      _writeExtraKeyWithMeta: async () => true,
+      _readExistingSeedMeta: async () => { throw new Error('redis read failed'); },
+    });
+    assert.equal(failedHistory.freshnessMetaPatch.consecutiveSourceFailures, null);
+
+    // Preserves an unknown streak (null) across subsequent degraded ticks until a clean publish.
+    const afterUnknown = await afterPublish(data, undefined, {
+      _writeExtraKey: async (key) => {
+        if (key === GDELT_BULK_STATE_KEY) throw new Error('cursor write failed');
+        return undefined;
+      },
+      _writeExtraKeyWithMeta: async () => true,
+      _readExistingSeedMeta: async () => ({
+        lastSourceFailureCode: 'GDELT_BULK_CURSOR_WRITE_FAILED',
+        consecutiveSourceFailures: null,
+      }),
+    });
+    assert.equal(afterUnknown.freshnessMetaPatch.consecutiveSourceFailures, null);
+
+    // Exercises the production strict reader against an HTTP 500 from Redis (no stubbed throw).
+    const priorFetch = globalThis.fetch;
+    globalThis.fetch = async () => new Response('down', { status: 500 });
+    try {
+      const prodReadFailure = await afterPublish(data, undefined, {
+        _writeExtraKey: async (key) => {
+          if (key === GDELT_BULK_STATE_KEY) throw new Error('cursor write failed');
+          return undefined;
+        },
+        _writeExtraKeyWithMeta: async () => true,
+      });
+      assert.equal(prodReadFailure.freshnessMetaPatch.consecutiveSourceFailures, null);
+    } finally {
+      globalThis.fetch = priorFetch;
+    }
   });
 });
 

@@ -129,6 +129,34 @@ describe("signup lifecycle enrollment, holdout, and D0 state (#11549)", () => {
     expect(afterActions?.d0DismissedAt).toBe(POST_LAUNCH_NOW + 30_000);
   });
 
+  test("beat_followed is recorded as its own D0 action and trial_started still wins", async () => {
+    const t = convexTest(schema, modules);
+    const userId = await findUserIdForCohort("treatment", "user_beat_d0");
+    const authed = t.withIdentity({
+      subject: userId,
+      tokenIdentifier: `clerk|${userId}`,
+      email: "beat@worldmonitor.test",
+      emailVerified: true,
+    });
+    await authed.mutation(api.users.ensureRecord, { localeTag: "en-US", localePrimary: "en" });
+    await authed.mutation(api.lifecycle.enrollment.markD0Shown, {});
+
+    const readAction = async () =>
+      (await t.run((ctx) =>
+        ctx.db
+          .query("lifecycleEnrollments")
+          .withIndex("by_userId", (q) => q.eq("userId", userId))
+          .first(),
+      ))?.d0Action;
+
+    await authed.mutation(api.lifecycle.enrollment.markD0Action, { action: "beat_followed" });
+    expect(await readAction()).toBe("beat_followed");
+    await authed.mutation(api.lifecycle.enrollment.markD0Action, { action: "dismissed" });
+    expect(await readAction()).toBe("beat_followed");
+    await authed.mutation(api.lifecycle.enrollment.markD0Action, { action: "trial_started" });
+    expect(await readAction()).toBe("trial_started");
+  });
+
   test("holdout accounts are persisted as holdout and never eligible for D0", async () => {
     const t = convexTest(schema, modules);
     const holdoutUserId = await findUserIdForCohort("holdout", "user_hold");
@@ -323,6 +351,89 @@ describe("signup lifecycle enrollment, holdout, and D0 state (#11549)", () => {
     );
     expect(enrollment?.emailVerifiedAt).toBeUndefined();
     expect(enrollment?.verifiedEmail).toBeUndefined();
+  });
+
+  test("ensureRecord preserves webhook-verified emailVerifiedAt when JWT omits email_verified, but clears on email change or explicit false", async () => {
+    const t = convexTest(schema, modules);
+    const userId = await findUserIdForCohort("treatment", "user_omitted_claim");
+
+    // 1. Clerk user.created webhook enrolls user with verified email
+    const { internal } = await import("../_generated/api");
+    await t.mutation(internal.users.syncFromClerkWebhook, {
+      userId,
+      email: "Verified@WorldMonitor-QA.io",
+      emailVerified: true,
+      createdAt: POST_LAUNCH_NOW,
+      eventTimestampMs: POST_LAUNCH_NOW,
+      eventType: "user.created",
+    });
+
+    const getEnrollment = () =>
+      t.run((ctx) =>
+        ctx.db
+          .query("lifecycleEnrollments")
+          .withIndex("by_userId", (q) => q.eq("userId", userId))
+          .first(),
+      );
+
+    expect((await getEnrollment())?.emailVerifiedAt).toBe(POST_LAUNCH_NOW);
+    expect((await getEnrollment())?.verifiedEmail).toBe("verified@worldmonitor-qa.io");
+
+    // 2. Browser ensureRecord with JWT missing `email_verified` (`undefined`) for same email ->
+    //    MUST preserve webhook-verified stamp AND getD0LifecycleState falls back to verified
+    vi.setSystemTime(POST_LAUNCH_NOW + 60_000);
+    const omittedClaimSameEmail = t.withIdentity({
+      subject: userId,
+      tokenIdentifier: `clerk|${userId}`,
+      email: "verified@worldmonitor-qa.io",
+    });
+    await omittedClaimSameEmail.mutation(api.users.ensureRecord, {
+      localeTag: "en-US",
+      localePrimary: "en",
+    });
+
+    expect((await getEnrollment())?.emailVerifiedAt).toBe(POST_LAUNCH_NOW);
+    expect((await getEnrollment())?.verifiedEmail).toBe("verified@worldmonitor-qa.io");
+
+    const d0WithOmitted = await omittedClaimSameEmail.query(
+      api.lifecycle.enrollment.getD0LifecycleState,
+      {},
+    );
+    expect(d0WithOmitted.eligible).toBe(true);
+    expect(d0WithOmitted.emailVerified).toBe(true);
+
+    // 3. Explicit `emailVerified: false` still fails closed on D0 state and clears stamp
+    const explicitFalse = t.withIdentity({
+      subject: userId,
+      tokenIdentifier: `clerk|${userId}`,
+      email: "verified@worldmonitor-qa.io",
+      emailVerified: false,
+    });
+    const d0WithFalse = await explicitFalse.query(
+      api.lifecycle.enrollment.getD0LifecycleState,
+      {},
+    );
+    expect(d0WithFalse.emailVerified).toBe(false);
+
+    // 4. Omitted claim on a DIFFERENT email clears the stale verification stamp (fail closed)
+    vi.setSystemTime(POST_LAUNCH_NOW + 120_000);
+    const omittedClaimNewEmail = t.withIdentity({
+      subject: userId,
+      tokenIdentifier: `clerk|${userId}`,
+      email: "changed@worldmonitor-qa.io",
+    });
+    const d0WithChangedEmail = await omittedClaimNewEmail.query(
+      api.lifecycle.enrollment.getD0LifecycleState,
+      {},
+    );
+    expect(d0WithChangedEmail.emailVerified).toBe(false);
+
+    await omittedClaimNewEmail.mutation(api.users.ensureRecord, {
+      localeTag: "en-US",
+      localePrimary: "en",
+    });
+    expect((await getEnrollment())?.emailVerifiedAt).toBeUndefined();
+    expect((await getEnrollment())?.verifiedEmail).toBeUndefined();
   });
 
   test("enrollNewAccountIfEligible refuses to insert while account deletion is active", async () => {

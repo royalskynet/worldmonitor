@@ -114,6 +114,7 @@ export interface NewsLocationMarker {
   title: string;
   threatLevel: string;
   timestamp?: Date;
+  firstSeen?: Date;
   /** Original loaded article identity; marker titles may include inferred locations. */
   article?: Pick<NewsItem, 'link' | 'title' | 'source'>;
   /**
@@ -406,8 +407,8 @@ export interface CyberThreat {
   source: CyberThreatSource;
   indicator: string;
   indicatorType: CyberThreatIndicatorType;
-  lat: number;
-  lon: number;
+  lat?: number;
+  lon?: number;
   country?: string;
   severity: CyberThreatSeverity;
   malwareFamily?: string;
@@ -541,6 +542,8 @@ export interface UnderseaCable {
   id: string;
   name: string;
   points: [number, number][];
+  /** MultiLineString marine route segments so disconnected branches never bridge across land. */
+  segments?: [number, number][][];
   major?: boolean;
   // Enhanced fields for cascade analysis
   landingPoints?: CableLandingPoint[];
@@ -745,6 +748,7 @@ export interface MapLayers {
   accelerators: boolean;
   techHQs: boolean;
   techEvents: boolean;
+  aiLabs: boolean;
   // Finance variant layers
   stockExchanges: boolean;
   financialCenters: boolean;
@@ -1241,6 +1245,7 @@ export interface NaturalEvent {
   lat: number;
   lon: number;
   date: Date;
+  startedAt?: Date;
   magnitude?: number;
   magnitudeUnit?: string;
   sourceUrl?: string;
@@ -1456,6 +1461,16 @@ export interface AIResearchLab {
   notableWork?: string[];
   publications?: number;
   faculty?: number;
+}
+
+/** One map pin: every AI research lab at the same coordinates. */
+export interface AIResearchLabSite {
+  id: string;
+  lat: number;
+  lon: number;
+  city?: string;
+  country: string;
+  labs: AIResearchLab[];
 }
 
 export interface StartupEcosystem {

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, chmodSync, readFileSync, statSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 const root = process.cwd();
@@ -42,12 +42,14 @@ const resolveNodeBinary = (input) => {
   const binary = spec.output === 'node.exe' ? 'node.exe' : path.join('bin', 'node');
   return path.join(input, binary);
 };
-const nodeBinary = resolveNodeBinary(explicitNode);
-if (!existsSync(nodeBinary)) {
-  console.error(`Bundled Node runtime source not found: ${nodeBinary}`);
+const candidateBinary = resolveNodeBinary(explicitNode);
+if (!existsSync(candidateBinary)) {
+  console.error(`Bundled Node runtime source not found: ${candidateBinary}`);
   console.error('Install the pinned version with nvm, or set WM_BUNDLED_NODE to a Node binary or installation directory.');
   process.exit(1);
 }
+
+const nodeBinary = realpathSync(candidateBinary);
 
 const probe = spawnSync(nodeBinary, ['-p', 'JSON.stringify({version:process.version,platform:process.platform,arch:process.arch})'], {
   encoding: 'utf8',

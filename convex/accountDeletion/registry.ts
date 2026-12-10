@@ -32,6 +32,7 @@ export const ACCOUNT_DELETION_REGISTRY: readonly RegistryEntry[] = [
     action: "delete",
     notes: "Billing email change cooldown",
   },
+  { target: "passReminderSends", action: "delete", notes: "Pass expiry reminder send markers" },
   { target: "notificationChannels", action: "delete", notes: "Contact endpoints" },
   { target: "alertRules", action: "delete", notes: "Alert config" },
   { target: "digestTrials", action: "delete", notes: "7-day Pro digest trial record (#11548)" },
@@ -43,6 +44,11 @@ export const ACCOUNT_DELETION_REGISTRY: readonly RegistryEntry[] = [
     target: "followedCountries",
     action: "delete",
     notes: "Watchlist rows; decrement country aggregates when locks are seeded",
+  },
+  {
+    target: "followedBeats",
+    action: "delete",
+    notes: "Per-user followed horizontal intelligence beats",
   },
   {
     target: "followedCountriesUserMeta",
@@ -240,6 +246,11 @@ export const ACCOUNT_DELETION_REGISTRY: readonly RegistryEntry[] = [
     target: "redis:digest-trial",
     action: "delete",
     notes: "relay:digest-trial:{userId}",
+  },
+  {
+    target: "redis:mcp-eligible-user",
+    action: "delete",
+    notes: "mcp:eligible-user:{userId}",
   },
   {
     target: "redis:user-api-key",

@@ -60,6 +60,7 @@ import type * as embedKeys from "../embedKeys.js";
 import type * as enterpriseAccounts from "../enterpriseAccounts.js";
 import type * as enterpriseSeats from "../enterpriseSeats.js";
 import type * as entitlements from "../entitlements.js";
+import type * as followedBeats from "../followedBeats.js";
 import type * as followedCountries from "../followedCountries.js";
 import type * as http from "../http.js";
 import type * as intelHistory from "../intelHistory.js";
@@ -107,6 +108,7 @@ import type * as payments_checkoutRateLimitAlarm from "../payments/checkoutRateL
 import type * as payments_checkoutRecoveryEmailCopy from "../payments/checkoutRecoveryEmailCopy.js";
 import type * as payments_checkoutRecoveryEmails from "../payments/checkoutRecoveryEmails.js";
 import type * as payments_checkoutSessionLog from "../payments/checkoutSessionLog.js";
+import type * as payments_passEmails from "../payments/passEmails.js";
 import type * as payments_repairStaleOnHoldDerivedState from "../payments/repairStaleOnHoldDerivedState.js";
 import type * as payments_returnUrlOrigin from "../payments/returnUrlOrigin.js";
 import type * as payments_seedProductPlans from "../payments/seedProductPlans.js";
@@ -186,6 +188,7 @@ declare const fullApi: ApiFromModules<{
   enterpriseAccounts: typeof enterpriseAccounts;
   enterpriseSeats: typeof enterpriseSeats;
   entitlements: typeof entitlements;
+  followedBeats: typeof followedBeats;
   followedCountries: typeof followedCountries;
   http: typeof http;
   intelHistory: typeof intelHistory;
@@ -233,6 +236,7 @@ declare const fullApi: ApiFromModules<{
   "payments/checkoutRecoveryEmailCopy": typeof payments_checkoutRecoveryEmailCopy;
   "payments/checkoutRecoveryEmails": typeof payments_checkoutRecoveryEmails;
   "payments/checkoutSessionLog": typeof payments_checkoutSessionLog;
+  "payments/passEmails": typeof payments_passEmails;
   "payments/repairStaleOnHoldDerivedState": typeof payments_repairStaleOnHoldDerivedState;
   "payments/returnUrlOrigin": typeof payments_returnUrlOrigin;
   "payments/seedProductPlans": typeof payments_seedProductPlans;

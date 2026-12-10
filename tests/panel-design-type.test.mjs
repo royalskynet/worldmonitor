@@ -185,7 +185,6 @@ const ALLOWED = {
     'src/styles/map-context-menu.css .map-context-menu-item': MAP,
   },
   heavy: {
-    'src/styles/main.css .cb-score-value': COUNTRY,
     'src/styles/main.css .mission-preset-card__check': OVERLAY,
     'src/styles/main.css .mission-preset-card__icon': OVERLAY,
     'src/styles/main.css .pro-activation-badge': OVERLAY,
@@ -196,7 +195,7 @@ const ALLOWED = {
 
 /** Caps text tracked off the token, per file. Every remaining one is outside the panels. */
 const STRAY_CAPS_TRACKING = {
-  'src/styles/main.css': 62, // map labels, popups, search, settings, header, modals
+  'src/styles/main.css': 61, // map labels, popups, search, settings, header, modals
   'src/styles/country-deep-dive.css': 11,
   'src/styles/route-explorer.css': 5,
   'src/styles/orbital-watch.css': 5,
@@ -223,7 +222,7 @@ const LITERAL_WEIGHT = {
   'src/styles/orbital-satellite-sites.css': 1,
   'src/styles/panels.css': 1, // .map-bottom-grid::after, the map's overlay caption
   'src/styles/reservoir-levels.css': 1, // the reservoir map popup
-  'src/components/GlobeMap.ts': 50,
+  'src/components/GlobeMap.ts': 49,
   'src/components/DeckGLMap.ts': 8,
   'src/components/MapPopup.ts': 7,
   'src/components/SignupLifecycleOverlay.ts': 6,
@@ -244,7 +243,7 @@ const LITERAL_WEIGHT = {
 };
 /** Sizes off the type scale (9 10 11 12 14 18 24 32), per file. The rest are glyphs, icons, the map and overlays. */
 const OFF_SCALE = {
-  'src/styles/main.css': 132, // map labels and controls, popups, header, search, settings, modals, glyph icons
+  'src/styles/main.css': 124, // map labels and controls, popups, header, search, settings, modals, glyph icons
   'src/styles/country-deep-dive.css': 38,
   'src/styles/happy-theme.css': 6, // TV mode, read from across a room
   'src/styles/route-explorer.css': 20,
@@ -280,10 +279,10 @@ const OFF_SCALE = {
  */
 const LITERAL_SIZE = {
   'src/styles/aircraft-emergencies.css': 2,
-  'src/styles/country-deep-dive.css': 203,
+  'src/styles/country-deep-dive.css': 202,
   'src/styles/embed.css': 12,
   'src/styles/happy-theme.css': 7, // TV mode (read from across a room) and the counter glyph
-  'src/styles/main.css': 737, // header, map, popups, search, settings, modals; in panels only glyphs, the 13px mobile title and the 16px chat input (no iOS zoom)
+  'src/styles/main.css': 708, // header, map, popups, search, settings, modals; in panels only glyphs, the 13px mobile title and the 16px chat input (no iOS zoom)
   'src/styles/map-context-menu.css': 1,
   'src/styles/orbital-image-viewer.css': 8,
   'src/styles/orbital-satellite-sites.css': 3,

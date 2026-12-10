@@ -160,7 +160,7 @@ const PANEL_CLUSTER: Record<string, PanelChunkName> = {
   // in this cluster — splitting them across clusters caused TDZ on init.
   ChatAnalyst: 'panels-intel', CII: 'panels-intel',
   Cascade: 'panels-intel', Correlation: 'panels-intel',
-  CountryBrief: 'panels-intel', CountryBriefPage: 'panels-intel',
+  CountryBrief: 'panels-intel',
   CountryDeepDive: 'panels-intel',
   CrossSourceSignals: 'panels-intel', CustomWidget: 'panels-intel',
   Deduction: 'panels-intel',
@@ -173,7 +173,7 @@ const PANEL_CLUSTER: Record<string, PanelChunkName> = {
   InvestigationWarRoom: 'panels-intel',
   HeroSpotlight: 'panels-intel', Insights: 'panels-intel',
   LiveWebcams: 'panels-intel', McpData: 'panels-intel',
-  Monitor: 'panels-intel', OpenWatchAlerts: 'panels-intel', PinnedWebcams: 'panels-intel',
+  Monitor: 'panels-intel', PinnedWebcams: 'panels-intel',
   Prediction: 'panels-intel', ProgressCharts: 'panels-intel',
   RegionalIntelligenceBoard: 'panels-intel',
   Regulation: 'panels-intel',
@@ -202,7 +202,7 @@ function panelKeyForComponentId(id: string): string | null {
   if (!match) return null;
   const fileBase = match[1];
   if (fileBase === 'Panel') return null;
-  if (fileBase === 'CountryBriefPage' || fileBase === 'RegionalIntelligenceBoard') return fileBase;
+  if (fileBase === 'RegionalIntelligenceBoard') return fileBase;
   if (fileBase.endsWith('Panel')) return fileBase.slice(0, -'Panel'.length);
   return null;
 }
@@ -285,8 +285,13 @@ function stripStaticUmamiTagsPlugin(): Plugin {
 
 // Pages whose title, description and canonical are their own; the dashboard
 // brand meta below would otherwise mark them duplicates of /dashboard, or title
-// the desktop sign-in tab as the dashboard.
-const PAGES_WITH_OWN_HEAD_META = new Set(['verify.html', 'desktop-sign-in.html']);
+// standalone sign-in/MCP tabs as the live world map dashboard.
+const PAGES_WITH_OWN_HEAD_META = new Set([
+  'verify.html',
+  'desktop-sign-in.html',
+  'mcp-grant.html',
+  'mcp-upgrade.html',
+]);
 
 function htmlVariantPlugin(activeMeta: VariantMeta, activeVariant: string, isDesktopBuild: boolean): Plugin {
   return {
@@ -1285,16 +1290,16 @@ export default defineConfig(({ mode, command }) => {
           categories: activeMeta.categories,
           screenshots: [
             {
-              src: '/pwa/dashboard-wide.jpg',
+              src: '/pwa/dashboard-wide.webp',
               sizes: '1440x900',
-              type: 'image/jpeg',
+              type: 'image/webp',
               form_factor: 'wide',
               label: 'World Monitor desktop dashboard with conflict zones, intelligence hotspots, and live news',
             },
             {
-              src: '/pwa/dashboard-narrow.jpg',
+              src: '/pwa/dashboard-narrow.webp',
               sizes: '390x844',
-              type: 'image/jpeg',
+              type: 'image/webp',
               form_factor: 'narrow',
               label: 'World Monitor mobile map with conflict zones and intelligence hotspots',
             },
@@ -1487,6 +1492,7 @@ export default defineConfig(({ mode, command }) => {
           settings: resolve(__dirname, 'settings.html'),
           liveChannels: resolve(__dirname, 'live-channels.html'),
           mcpGrant: resolve(__dirname, 'mcp-grant.html'),
+          mcpUpgrade: resolve(__dirname, 'mcp-upgrade.html'),
           verify: resolve(__dirname, 'verify.html'),
           desktopSignIn: resolve(__dirname, 'desktop-sign-in.html'),
         },

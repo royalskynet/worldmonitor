@@ -1,7 +1,7 @@
 import { anyApi, httpRouter } from "convex/server";
 import type { Infer } from "convex/values";
 import { httpAction, type ActionCtx } from "./_generated/server";
-import { internal } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import { lookupVerifiedAccountEmail, requireVerifiedAccountEmail } from "./lib/notificationEmail";
 import { isDeliveryError } from "./lib/notificationDelivery";
 import { redactChannelForSettings } from "./notificationChannels";
@@ -22,6 +22,7 @@ import { isRuleEnabledIntent, type RuleSaveResult } from "../shared/alert-rule-s
 import { isPreferenceVariant } from "../shared/cloud-preferences-contract";
 import { normalizeAcquisitionSource } from "../shared/acquisition-source";
 import { briefL10nDeliverableLanguages } from "../shared/ui-languages";
+import { PLAN_CHANGE_REFUSAL_KINDS } from "../shared/plan-change-refusals";
 import { verifyDunningPortalToken } from "./lib/identitySigning";
 import { buildUnsubscribeUrl, EMAIL_UNSUBSCRIBE_PATH, verifyUnsubscribeToken } from "./lib/emailUnsubscribe";
 import {
@@ -38,6 +39,7 @@ import {
   isInvalidCursorPage,
   isInvalidPaginationCursorError,
 } from "./paginationCursor";
+import { extractConvexErrorCode, parseConvexErrorData } from "./lib/convexErrorData";
 
 // App-serving hosts only, aligned with api/_cors.js and server/cors.ts.
 const APP_ORIGIN = /^https:\/\/(?:(?:www|app|api|tech|finance|commodity|happy|energy)\.)?worldmonitor\.app$/;
@@ -139,26 +141,6 @@ async function parseJsonObjectBody<T extends object>(request: Request): Promise<
 }
 
 /**
- * Extract a stable error `code` from a thrown ConvexError.
- *
- * Convex's runtime serializes `error.data` to a JSON string before re-throwing
- * across the function boundary (see registration_impl::serializeConvexErrorData),
- * so by the time an http action's catch block sees the error, `err.data` is a
- * JSON-encoded string. Both shapes are handled:
- *   - `throw new ConvexError("PRO_REQUIRED")`  → data = '"PRO_REQUIRED"' → "PRO_REQUIRED"
- *   - `throw new ConvexError({code: "X", ...})` → data = '{"code":"X",…}'  → "X"
- */
-function parseConvexErrorData(err: unknown): unknown {
-  const raw = (err as { data?: unknown } | undefined)?.data;
-  if (typeof raw !== "string") return raw ?? null;
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return raw;
-  }
-}
-
-/**
  * Alert-ladder capability denial (#4273) → 402 with the structured upsell
  * payload (`error` code, message, upgradeUrl, and the limit or value that
  * tripped). The error is the marketing surface: the client and agents route
@@ -181,17 +163,6 @@ function alertCapabilityDenialResponse(err: unknown): Response | null {
     ...(typeof data.limit === "number" ? { limit: data.limit } : {}),
     ...(typeof data.value === "string" ? { value: data.value } : {}),
   }), { status, headers: { "Content-Type": "application/json" } });
-}
-
-function extractConvexErrorCode(err: unknown): string | null {
-  const parsed = parseConvexErrorData(err);
-  if (typeof parsed === "string") return parsed;
-  if (parsed && typeof parsed === "object") {
-    const data = parsed as Record<string, unknown>;
-    const code = data.code ?? data.kind;
-    if (typeof code === "string") return code;
-  }
-  return null;
 }
 
 // Row-shape bounds every alertRules writer enforces (convex/alertRules.ts
@@ -872,6 +843,60 @@ http.route({
   }),
 });
 
+http.route({
+  path: "/api/users/ensure-record",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    const headers = corsHeaders(request.headers.get("Origin"));
+    headers.set("Content-Type", "application/json");
+    headers.set("Cache-Control", "private, no-store");
+
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) {
+      return new Response(JSON.stringify({ error: "UNAUTHENTICATED" }), {
+        status: 401,
+        headers,
+      });
+    }
+
+    const body = await parseJsonObjectBody<{
+      localeTag?: unknown;
+      localePrimary?: unknown;
+      timezone?: unknown;
+      signupRef?: unknown;
+    }>(request);
+    if (!body) {
+      return new Response(JSON.stringify({ error: "INVALID_JSON" }), {
+        status: 400,
+        headers,
+      });
+    }
+
+    if (typeof body.localeTag !== "string" || typeof body.localePrimary !== "string") {
+      return new Response(JSON.stringify({ error: "MISSING_FIELDS" }), {
+        status: 400,
+        headers,
+      });
+    }
+
+    const result = await ctx.runMutation(api.users.ensureRecord, {
+      localeTag: body.localeTag,
+      localePrimary: body.localePrimary,
+      ...(typeof body.timezone === "string" ? { timezone: body.timezone } : {}),
+      ...(typeof body.signupRef === "string" ? { signupRef: body.signupRef } : {}),
+    });
+
+    const status = result.ok
+      ? 200
+      : result.reason === "unauthenticated"
+        ? 401
+        : result.reason === "invalid-input"
+          ? 400
+          : 200;
+    return new Response(JSON.stringify(result), { status, headers });
+  }),
+});
+
 // Shows enough of the account email for its owner to recognise it, without
 // handing a stranger who opens a forwarded link the full address.
 function maskEmail(email: string): string {
@@ -1328,6 +1353,7 @@ http.route({
       aiDigestEnabled?: boolean;
       countries?: string[];
       tickers?: string[];
+      expectedWatchlistTickers?: string[];
       chokepoints?: string[];
       orbitalSites?: string[];
       reservoirAlert?: unknown;
@@ -1596,6 +1622,24 @@ http.route({
         return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "Content-Type": "application/json" } });
       }
 
+      if (action === "sync-watchlist-tickers") {
+        const { variant, tickers, expectedWatchlistTickers } = body;
+        if (typeof variant !== "string" || !Array.isArray(tickers) || tickers.some((ticker) => typeof ticker !== "string")
+          || (expectedWatchlistTickers !== undefined && (!Array.isArray(expectedWatchlistTickers)
+            || expectedWatchlistTickers.some((ticker) => typeof ticker !== "string")))) {
+          return Response.json({ error: "WATCHLIST_TICKER_SYNC_INVALID" }, { status: 400 });
+        }
+        let result: { tickers: string[] } | null;
+        try {
+          result = await ctx.runMutation(internal.alertRules.syncWatchlistTickersForUser, { userId, variant, tickers, expectedWatchlistTickers });
+        } catch (err: unknown) {
+          const validation = alertRuleValidationResponse(err, ["TICKERS_LIMIT_EXCEEDED"]);
+          if (validation) return validation;
+          throw err;
+        }
+        return Response.json({ ok: true, tickers: result?.tickers ?? null });
+      }
+
       // Atomic update of (digestMode, sensitivity) and any subset of the alert-rule /
       // digest-schedule fields. Used by the settings UI's delivery-mode change flow
       // to avoid the two-call race that the legacy set-alert-rules + set-digest-settings
@@ -1773,9 +1817,32 @@ http.route({
     const unauthorized = await authorizeTenantRelay(request, ["delivery"]);
     if (unauthorized) return unauthorized;
     const enabled = new URL(request.url).searchParams.get("enabled") !== "false";
-    const rules = await collectPages((cursor) =>
-      ctx.runQuery((internal as any).alertRules.getByEnabled, { enabled, cursor }));
-    return new Response(JSON.stringify(rules), {
+    const [rules, beatRows] = await Promise.all([
+      collectPages((cursor) =>
+        ctx.runQuery((internal as any).alertRules.getByEnabled, { enabled, cursor })),
+      collectPages((cursor) =>
+        ctx.runQuery((internal as any).followedBeats.listAllFollowedBeats, { cursor })),
+    ]);
+    const beatsByUser = new Map<string, string[]>();
+    for (const row of beatRows as Array<{ userId: string; beats: string[] }>) {
+      if (!row.userId || !Array.isArray(row.beats) || row.beats.length === 0) continue;
+      const existing = beatsByUser.get(row.userId);
+      if (existing) {
+        for (const b of row.beats) {
+          if (!existing.includes(b)) existing.push(b);
+        }
+      } else {
+        beatsByUser.set(row.userId, [...row.beats]);
+      }
+    }
+    const enriched = (rules as Array<Record<string, unknown>>).map((rule) => {
+      const uid = typeof rule.userId === "string" ? rule.userId : "";
+      const userBeats = uid ? beatsByUser.get(uid) : undefined;
+      return userBeats && userBeats.length > 0
+        ? { ...rule, followedBeats: userBeats }
+        : rule;
+    });
+    return new Response(JSON.stringify(enriched), {
       status: 200,
       headers: { "Content-Type": "application/json" },
     });
@@ -1872,6 +1939,40 @@ http.route({
 });
 
 http.route({
+  path: "/relay/followed-beats",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    const unauthorized = await authorizeTenantRelay(request, ["gateway", "delivery"]);
+    if (unauthorized) return unauthorized;
+    const body = await parseJsonObjectBody<{ userId?: unknown }>(request);
+    if (!body) {
+      return new Response(JSON.stringify({ error: "INVALID_JSON" }), {
+        status: 400,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    if (
+      typeof body.userId !== "string" ||
+      body.userId.length === 0 ||
+      body.userId.length > 256
+    ) {
+      return new Response(JSON.stringify({ error: "userId required" }), {
+        status: 400,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    const beats = await ctx.runQuery(
+      internal.followedBeats.getFollowedBeatsForUser,
+      { userId: body.userId },
+    );
+    return new Response(JSON.stringify({ beats }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  }),
+});
+
+http.route({
   path: "/relay/entitlement",
   method: "POST",
   handler: httpAction(async (ctx, request) => {
@@ -1901,9 +2002,18 @@ http.route({
       ),
     ]);
     const tier = ent?.features?.tier ?? 0;
+    const webhookSubscriptionsMax =
+      ent?.features?.planLimits?.webhookSubscriptionsMax ?? 0;
+    const webhookDeliveriesPerDay =
+      ent?.features?.planLimits?.webhookDeliveriesPerDay !== undefined
+        ? ent.features.planLimits.webhookDeliveriesPerDay
+        : 0;
     return new Response(
       JSON.stringify({
         tier,
+        planKey: ent?.planKey ?? "free",
+        webhookSubscriptionsMax,
+        webhookDeliveriesPerDay,
         digestTrialStartedAt: trial?.startedAt ?? null,
         digestTrialEndsAt: trial?.endsAt ?? null,
       }),
@@ -2171,6 +2281,8 @@ http.route({
       userId?: unknown;
       clientId?: unknown;
       name?: unknown;
+      redirectHost?: unknown;
+      isChatGpt?: unknown;
     }>(request);
     if (!body) {
       return new Response(JSON.stringify({ error: "INVALID_JSON" }), {
@@ -2193,6 +2305,8 @@ http.route({
           userId: body.userId,
           clientId: typeof body.clientId === "string" ? body.clientId : undefined,
           name: typeof body.name === "string" ? body.name : undefined,
+          redirectHost: typeof body.redirectHost === "string" ? body.redirectHost : undefined,
+          isChatGpt: typeof body.isChatGpt === "boolean" ? body.isChatGpt : undefined,
         },
       );
       return new Response(JSON.stringify(result), {
@@ -2452,15 +2566,17 @@ http.route({
         "blocked" in result &&
         result.blocked === true
       ) {
-        // Both blocked shapes share { code, message }; the duplicate-subscription
-        // block carries `subscription`, the pending-payment block (#4438) carries
-        // `pendingPayment`. Forward whichever is present so the client dialog can
-        // render. Both return 409 — the client discriminates on `error` (code).
+        // Blocked responses share { code, message } and return HTTP 409; callers
+        // discriminate on `error` (code) and forward whichever context fields
+        // (`subscription`, `entitlementPlanKey`, `hasBillingPortal`, `pendingPayment`)
+        // are present.
         const blockedBody: Record<string, unknown> = {
           error: result.code,
           message: result.message,
         };
         if ("subscription" in result) blockedBody.subscription = result.subscription;
+        if ("entitlementPlanKey" in result) blockedBody.entitlementPlanKey = result.entitlementPlanKey;
+        if ("hasBillingPortal" in result) blockedBody.hasBillingPortal = result.hasBillingPortal;
         if ("pendingPayment" in result) blockedBody.pendingPayment = result.pendingPayment;
         return new Response(JSON.stringify(blockedBody), {
           status: 409,
@@ -2472,8 +2588,18 @@ http.route({
         headers: { "Content-Type": "application/json" },
       });
     } catch (err) {
-      if (extractConvexErrorCode(err) === "INVALID_CHECKOUT_PRODUCT") {
+      const errorCode = extractConvexErrorCode(err);
+      if (errorCode === "INVALID_CHECKOUT_PRODUCT") {
         return Response.json({ error: "INVALID_CHECKOUT_PRODUCT" }, { status: 400 });
+      }
+      if (errorCode === "ACCOUNT_DELETION_IN_PROGRESS") {
+        return Response.json(
+          {
+            error: "ACCOUNT_DELETION_IN_PROGRESS",
+            message: "This account is scheduled for deletion and cannot start a new checkout.",
+          },
+          { status: 409 },
+        );
       }
       console.error("[create-checkout] Operation failed", err);
       return new Response(JSON.stringify({ error: "Operation failed" }), {
@@ -2481,6 +2607,33 @@ http.route({
         headers: { "Content-Type": "application/json" },
       });
     }
+  }),
+});
+
+http.route({
+  path: "/relay/mcp-grant-status",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    const unauthorized = await authorizeTenantRelay(request, ["gateway"]);
+    if (unauthorized) return unauthorized;
+
+    const body = await parseJsonObjectBody<{ userId?: unknown }>(request);
+    if (!body) {
+      return Response.json({ error: "INVALID_JSON" }, { status: 400 });
+    }
+
+    if (typeof body.userId !== "string" || body.userId.length === 0) {
+      return Response.json(
+        { error: "MISSING_FIELDS", required: ["userId"] },
+        { status: 400 },
+      );
+    }
+
+    const result = await ctx.runQuery(
+      internal.mcpProTokens.hasNonChatGptMcpGrant,
+      { userId: body.userId },
+    );
+    return Response.json(result, { status: 200 });
   }),
 });
 
@@ -2554,28 +2707,20 @@ http.route({
 // directly). The edge handlers have already verified the Clerk JWT. Each plan
 // change has its own route, so an edge deployment never reaches a Convex
 // deployment that predates the change it relays: that route answers 404.
-const PRO_BUSINESS_UPGRADE_REFUSALS = new Set([
-  "NO_UPGRADEABLE_PRO",
-  "ALREADY_PRO_BUSINESS",
-  "PRO_CANCEL_SCHEDULED",
-  "UPGRADE_IN_PROGRESS",
-  "UPGRADE_RATE_LIMITED",
-  "ACCOUNT_DELETION_IN_PROGRESS",
-  // Pro Monthly → Pro Yearly.
-  "ALREADY_PRO_ANNUAL",
-  "PROMO_ENDED",
-  "PROMO_CODE_REJECTED",
-  // The re-checked charge is above the one the user accepted; nothing changed.
-  "CHARGE_CHANGED",
-  // Pro → API Starter: the account already has an API plan.
-  "ALREADY_API_PLAN",
-]);
+// The refusals the user can act on answer 409; the list lives in shared/ so
+// the Sentry inbound filters drop exactly these kinds.
+const PRO_BUSINESS_UPGRADE_REFUSALS: ReadonlySet<string> = new Set(PLAN_CHANGE_REFUSAL_KINDS);
 
 /** Runs one plan change and maps its typed refusals for the edge route. */
 function isNotSwitchableResult(result: unknown): result is { kind: "not_switchable"; reason: string } {
   return typeof result === "object" && result !== null
     && (result as { kind?: unknown }).kind === "not_switchable"
     && typeof (result as { reason?: unknown }).reason === "string";
+}
+
+function isInProgressResult(result: unknown): result is { kind: "in_progress" } {
+  return typeof result === "object" && result !== null
+    && (result as { kind?: unknown }).kind === "in_progress";
 }
 
 async function planChangeRelayResponse(label: string, run: () => Promise<unknown>): Promise<Response> {
@@ -2585,6 +2730,9 @@ async function planChangeRelayResponse(label: string, run: () => Promise<unknown
     // the action returned it as a value.
     if (isNotSwitchableResult(result)) {
       return Response.json({ error: result.reason }, { status: 409 });
+    }
+    if (isInProgressResult(result)) {
+      return Response.json({ error: "UPGRADE_IN_PROGRESS" }, { status: 409 });
     }
     return Response.json(result, { status: 200 });
   } catch (err) {
@@ -4190,7 +4338,7 @@ http.route({
       issuer,
       audTenant: emaString(body.audTenant, 256),
     });
-    return Response.json({ accountId: result?.accountId ?? null });
+    return Response.json(result ?? { accountId: null });
   }),
 });
 

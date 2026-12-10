@@ -240,7 +240,6 @@
       "help": "식품, 에너지, 인구, 기술, 방위 분야의 v1 고정 증거 점수입니다. 행을 확장하여 입력값, 출처 정보, 데이터 누락 이유를 확인하세요.",
       "loading": "5요인 스코어카드 로딩 중…",
       "unavailable": "5요인 스코어카드를 사용할 수 없습니다.",
-      "proLocked": "5요인 회복력 스코어카드를 사용하려면 PRO로 업그레이드하세요",
       "insufficient": "데이터 부족",
       "notAvailable": "사용 불가",
       "noEvidence": "이 항목에 대한 증거가 없습니다.",
@@ -724,7 +723,6 @@
     "story": {
       "generating": "스토리 생성 중...",
       "close": "닫기",
-      "shareTitle": "스토리 공유",
       "save": "저장",
       "whatsapp": "WhatsApp",
       "twitter": "X",
@@ -834,74 +832,13 @@
       "freePanelLimit": "무료 플랜: 최대 {{max}}개 패널. PRO로 업그레이드하면 무제한.",
       "freeSourceLimit": "무료 플랜: 최대 {{max}}개 소스. PRO로 업그레이드하면 무제한."
     },
-    "countryIntel": {
-      "identifying": "국가 식별 중...",
-      "locating": "지역 탐색 중...",
-      "instabilityIndex": "불안정 지수",
-      "protests": "시위",
-      "militaryAircraft": "군용 항공기",
-      "militaryVessels": "군함",
-      "outages": "장애",
-      "earthquakes": "지진",
-      "loadingIndex": "지수 조회 중...",
-      "loadingMarkets": "예측 시장 불러오는 중...",
-      "generatingBrief": "정보 브리핑 생성 중...",
-      "cached": "캐시됨",
-      "fresh": "최신",
-      "noMarkets": "예측 시장을 찾을 수 없습니다",
-      "predictionMarkets": "예측 시장",
-      "unavailable": "AI 브리핑을 지금 사용할 수 없습니다."
-    },
     "countryBrief": {
-      "identifying": "국가 식별 중...",
-      "locating": "지역 탐색 중...",
-      "limitedCoverage": "제한된 커버리지",
-      "instabilityIndex": "불안정 지수",
-      "notTracked": "모니터링 중 아님 — {{country}}은(는) 국가불안정지수 1단계 목록에 포함되지 않음",
-      "intelBrief": "정보 브리핑",
-      "generatingBrief": "정보 브리핑 생성 중...",
-      "topNews": "주요 뉴스",
-      "activeSignals": "활성 신호",
-      "timeline": "7일 타임라인",
-      "predictionMarkets": "예측 시장",
-      "loadingMarkets": "예측 시장 불러오는 중...",
-      "infrastructure": "인프라 노출",
-      "briefUnavailable": "AI 브리핑을 지금 사용할 수 없습니다.",
-      "cached": "캐시됨",
-      "fresh": "최신",
-      "noMarkets": "예측 시장을 찾을 수 없습니다",
-      "loadingIndex": "지수 조회 중...",
-      "components": {
-        "unrest": "소요",
-        "conflict": "분쟁",
-        "security": "군사 활동",
-        "information": "정보"
-      },
-      "signals": {
-        "protests": "시위",
-        "militaryAir": "군용 항공기",
-        "militarySea": "군함",
-        "outages": "장애",
-        "earthquakes": "지진",
-        "displaced": "실향민",
-        "climate": "기후 위기",
-        "conflictEvents": "분쟁 사건",
-        "activeStrikes": "활성 공습",
-        "aviationDisruptions": "공항 운항 장애",
-        "gpsJammingZones": "항법 간섭 구역"
-      },
-      "timeAgo": {
-        "m": "{{count}}분 전",
-        "h": "{{count}}시간 전",
-        "d": "{{count}}일 전"
-      },
       "infra": {
         "pipeline": "파이프라인",
         "cable": "해저 케이블",
         "datacenter": "데이터 센터",
         "base": "군사 기지",
-        "nuclear": "인근 핵시설",
-        "port": "항구"
+        "nuclear": "인근 핵시설"
       }
     }
   },
@@ -982,7 +919,6 @@
     },
     "economic": {
       "indicators": "경제 지표",
-      "gov": "정부",
       "noSpending": "최근 정부 계약 없음",
       "awards": "계약",
       "noIndicatorData": "아직 지표 데이터 없음 - 연방준비제도 경제 데이터가 로드 중일 수 있습니다",
@@ -1048,7 +984,20 @@
       "productionProLocked": "PRO로 업그레이드하여 생산 단계별 광산 및 정유소 국가 비중과 집중도(생산업체 집중도 지수)를 확인하세요.",
       "partialTransitCoverage": "통과 데이터 미제공: {{names}}",
       "oilPipelinesUnavailable": "석유 파이프라인 데이터를 사용할 수 없습니다",
-      "gasPipelinesUnavailable": "가스 파이프라인 데이터를 사용할 수 없습니다"
+      "gasPipelinesUnavailable": "가스 파이프라인 데이터를 사용할 수 없습니다",
+      "factWarning": "경고",
+      "factTraffic": "평시 대비 통항량",
+      "factCoverage": "사용 가능한 커버리지",
+      "warningsUnavailable": "경고 미제공",
+      "transitCountUnavailable": "통과 횟수 미제공",
+      "coverageTimeUnavailable": "커버리지 시간 미제공",
+      "partialCoverage": "부분 커버리지",
+      "avg7dVsBaseline": "7일 평균 {{avg}}/일 vs 기준선 {{baseline}}/일",
+      "baselinePerDay": "기준선 {{baseline}}/일",
+      "flowVsNormal": "~{{current}} 백만 배럴/일 (평시 {{baseline}} 백만 배럴/일의 {{pct}}%)",
+      "coverageTransits": "통과 {{date}}",
+      "coverageFlow": "유동 {{date}}",
+      "coverageStatus": "상태 {{date}}"
     },
     "tradePolicy": {
       "tariffs": "관세",
@@ -1153,7 +1102,6 @@
       "defcon": "DEFCON {{level}}",
       "updated": "{{timeAgo}} 업데이트",
       "tensionsTitle": "지정학적 긴장",
-      "tensionsSource": "긴장도: GDELT 이벤트를 바탕으로 World Monitor가 산출",
       "insufficientData": "데이터 부족",
       "evidenceStrikes": "3일간 보고된 공격 ({{countries}}): {{value}}",
       "evidenceAirports": "운영 차질 공항: {{value}}",
@@ -1166,13 +1114,8 @@
       "evidenceSanctions": "이번 주 미국 신규 제재 ({{country}}): {{value}}",
       "evidenceUsual": "(평소 {{value}})",
       "pizzaUnavailable": "피자 가게 활동 데이터를 사용할 수 없습니다",
-      "source": "출처:",
       "statusClosed": "폐점",
       "statusSpike": "급증",
-      "statusHigh": "높음",
-      "statusElevated": "경계",
-      "statusNominal": "정상",
-      "statusQuiet": "한산",
       "justNow": "방금",
       "minutesAgo": "{{m}}m 전",
       "hoursAgo": "{{h}}h 전",
@@ -1255,9 +1198,6 @@
     "countryBrief": {
       "moreActions": "추가 작업",
       "shareLink": "링크 공유",
-      "shareStory": "기사 공유",
-      "printPdf": "인쇄 / PDF",
-      "exportData": "데이터 내보내기",
       "sources": {
         "summary": "출처와 기간 · {{count}}개 계열",
         "note": "출처마다 기간이 다르며 24시간 합계가 아닙니다.",
@@ -1384,7 +1324,8 @@
         "storageFacilities": "저장 시설",
         "fuelShortages": "연료 부족",
         "liveTankers": "실시간 유조선 위치",
-        "hormuzBypass": "호르무즈 우회 STS"
+        "hormuzBypass": "호르무즈 우회 STS",
+        "aiLabs": "AI 연구 랩"
       },
       "tooltip": {
         "earthquake": "지진",
@@ -1408,7 +1349,6 @@
         "advisory": "주의보",
         "repairShip": "수리선",
         "internetOutage": "인터넷 장애",
-        "medium": "보통",
         "news": "뉴스",
         "undisclosed": "비공개",
         "stake": "지분",
@@ -1576,7 +1516,8 @@
           "canadaAlerts": "Alberta Emergency Alert, B.C. Evacuation Orders and Alerts, SaskAlert의 주(州) 공공안전 경보",
           "notamAirspace": "FAA NOTAM에서 현재 시행 중이거나 24시간 이내에 시작되는 임시 비행 제한, 제한된 공역, 위험 및 금지 공역",
           "no2Activity": "167개국과 32개 산업 클러스터에 대한 Sentinel-5P NO2 활동 방향: 최근 56일 창을 이전 연도의 같은 날짜와 비교하고 10% 데드밴드를 적용합니다. 수정된 Copernicus Sentinel 데이터를 포함합니다.",
-          "reservoirLevels": "NASA ICESat-2 위성 라이다로 측정한 전략 저수지와 호수의 수면 수위를 해당 월의 평년 수위와 비교합니다. NASA는 각 관측 패스를 측정 후 약 두 달 뒤에 공개합니다."
+          "reservoirLevels": "NASA ICESat-2 위성 라이다로 측정한 전략 저수지와 호수의 수면 수위를 해당 월의 평년 수위와 비교합니다. NASA는 각 관측 패스를 측정 후 약 두 달 뒤에 공개합니다.",
+          "techAILabs": "기업, 대학, 정부 및 비영리 AI 연구 랩"
         },
         "notes": {
           "timeAffects": "영향 대상: 지진, 기상, 시위, 장애"
@@ -1661,7 +1602,6 @@
       }
     },
     "cii": {
-      "noSignals": "불안정 신호 감지되지 않음",
       "infoTooltip": "<strong>방법론</strong><ul><li><strong>U</strong>nrest: 시민 소요 및 시위</li><li><strong>C</strong>onflict: 무력 분쟁 강도</li><li><strong>S</strong>ecurity: 영토 상공 군용기/함정</li><li><strong>I</strong>nformation: 뉴스 속도 및 핵심 지점 상관관계</li><li>핫스팟 근접 가산점 (전략적 위치)</li></ul><em>U:C:S:I 값은 구성 요소 점수를 표시합니다.</em> 핵심 지점 감지는 뉴스 개체와 지도 신호를 상관 분석하여 정확한 점수를 산출합니다.",
       "_methodologyLink_translatorNote": "TRANSLATION TODO (#3725): localize methodologyLink. English value is shipped to every locale as a stop-gap so the methodology link is present in all languages. Safe to translate independently of infoTooltip — the two render as a single tooltip via concatenation in CIIPanel.ts.",
       "methodologyLink": "국가별 기준선 + 이벤트 승수 포함 — 공개된 표는 /docs/methodology/cii-risk-scores 참조",
@@ -1723,7 +1663,6 @@
       "frameworkNote": "클라이언트가 생성한 분석에만 적용됨",
       "loadingServerInsights": "서버 인사이트 로드 중...",
       "usingCachedBrief": "캐시된 브리프 사용 중...",
-      "multiPerspectiveAnalysis": "다각도 분석...",
       "generatingBriefSub": "브리프 생성 중: {{msg}}",
       "breakingConfirmed": "속보 & 확인됨",
       "multiSource": "다중 출처",
@@ -1800,8 +1739,7 @@
       "noRisks": "중대한 위험 감지되지 않음",
       "levels": {
         "high": "높음",
-        "medium": "보통",
-        "low": "낮음"
+        "medium": "보통"
       },
       "trend": "추세",
       "trends": {
@@ -1809,17 +1747,7 @@
         "deEscalating": "완화 중",
         "stable": "안정"
       },
-      "insufficientData": "데이터 부족",
-      "unableToAssess": "위험 수준을 평가할 수 없습니다.",
-      "enableDataSources": "모니터링을 시작하려면 데이터 소스를 활성화하세요.",
-      "requiredDataSources": "필수 데이터 소스",
-      "optionalSources": "선택 소스",
-      "enableCoreFeeds": "핵심 피드 활성화",
-      "waitingForData": "데이터 대기 중...",
       "refresh": "새로고침",
-      "learningMode": "학습 모드 — 신뢰 가능까지 {{minutes}}분",
-      "noData": "데이터 없음",
-      "enable": "활성화",
       "convergenceMetric": "수렴도",
       "topCiiScore": "최고 국가 불안정 점수",
       "infraEvents": "인프라 사건",
@@ -1951,32 +1879,14 @@
       "infoTooltip": "<strong>UCDP 지리참조 사건</strong> 웁살라 대학교의 사건 수준 분쟁 데이터.<ul><li><strong>국가 기반</strong>: 정부 대 반군</li><li><strong>비국가</strong>: 무장 단체 대 무장 단체</li><li><strong>일방적</strong>: 민간인 대상 폭력</li></ul>사망자는 최선 추정치(하한-상한 범위)로 표시. ACLED 중복은 자동으로 필터링됩니다."
     },
     "giving": {
-      "activityIndex": "활동 지수",
-      "trend": "추세",
-      "estDailyFlow": "일일 추정 흐름",
-      "cryptoDaily": "암호화폐 일일",
       "tabs": {
         "platforms": "플랫폼",
         "categories": "카테고리",
-        "crypto": "암호화폐",
         "institutional": "기관"
       },
       "platform": "플랫폼",
-      "dailyVol": "일일 거래량",
-      "velocity": "속도",
-      "freshness": "데이터",
-      "category": "카테고리",
-      "share": "비율",
-      "trending": "추세",
-      "dailyInflow": "24시간 유입",
-      "wallets": "지갑",
-      "ofTotal": "전체 비율",
-      "topReceivers": "상위 수혜자",
       "oecdOda": "경제협력개발기구 공적개발원조",
-      "cafIndex": "CAF 지수",
       "candidGrants": "Candid 보조금",
-      "dataLag": "데이터 지연",
-      "infoTooltip": "<strong>글로벌 기부 활동 지수</strong> 크라우드펀딩 플랫폼 및 암호화폐 지갑을 통한 개인 기부를 추적하는 종합 지수.<ul><li><strong>플랫폼</strong>: GoFundMe, GlobalGiving, JustGiving 캠페인 샘플링</li><li><strong>암호화폐</strong>: 온체인 자선 지갑 유입 (Endaoment, Giving Block)</li><li><strong>기관</strong>: OECD ODA, CAF 세계 기부 지수, Candid 보조금</li></ul>지수는 방향성 지표입니다 (정확한 금액 아님). 실시간 샘플링과 연간 보고서를 결합합니다.",
       "benchmarkTitle": "글로벌 기부 벤치마크",
       "benchmarkInfoTooltip": "<strong>글로벌 기부 벤치마크</strong> 출처 기간 및 검증 상태와 함께 게시된 플랫폼 및 기관 주장. 연환산 수치는 추정값이며 실시간 활동이 아닙니다.",
       "status": {
@@ -2022,7 +1932,6 @@
       "latestChange": "최근 변화",
       "accelerating": "가속 중",
       "inDays": "{{days}}일 동안",
-      "crossBorderNote": "유엔난민기구 운영 데이터 포털: 각 위기별 국경을 넘은 사람들, 최신 국가 보고서에서 제공. 상황이 겹치므로 함께 추가되지 않습니다.",
       "last7And30": "최근 7일 / 30일",
       "staleReport": "오래된 보고서",
       "reported": "수치",
@@ -2172,7 +2081,6 @@
       "divested": "매각됨",
       "asset": "자산",
       "country": "국가",
-      "sector": "업종",
       "investment": "투자",
       "year": "연도",
       "noMatch": "필터에 일치하는 투자 없음",
@@ -2259,31 +2167,6 @@
         "saas": "SaaS"
       },
       "infoTooltip": "<strong>서비스 상태</strong> 주요 클라우드 플랫폼, 금융 인프라, 핵심 인터넷 서비스의 실시간 운영 상태. 출처: 공식 상태 페이지(AWS, Azure, GCP, Cloudflare, 거래소). 인시던트는 더 광범위한 장애 이벤트를 나타낼 수 있음."
-    },
-    "verification": {
-      "title": "정보 검증 체크리스트",
-      "hint": "Bellingcat OSH 프레임워크 기반",
-      "verdicts": {
-        "verified": "확인됨",
-        "likely": "신뢰 가능",
-        "uncertain": "불확실",
-        "unreliable": "신뢰 불가"
-      },
-      "notesTitle": "검증 메모",
-      "noNotes": "추가된 메모 없음",
-      "addNotePlaceholder": "검증 메모 추가...",
-      "add": "추가",
-      "resetChecklist": "체크리스트 초기화",
-      "checks": {
-        "recency": "최신 타임스탬프 확인됨",
-        "geolocation": "위치 검증됨",
-        "source": "1차 출처 확인됨",
-        "crossref": "다른 출처와 교차 검증됨",
-        "noAi": "AI 생성 흔적 없음",
-        "noRecrop": "재활용/과거 영상 아님",
-        "metadata": "메타데이터 검증됨",
-        "context": "맥락 확인됨"
-      }
     },
     "liveNews": {
       "audioUnavailable": "오디오를 사용할 수 없습니다",
@@ -2418,7 +2301,6 @@
       "noCarrierData": "항공사 데이터 없음.",
       "noTrackingData": "항공기 추적 데이터 없음.",
       "noNews": "항공 뉴스 없음.",
-      "enterRoute": "노선을 입력하고 가격을 검색하세요.",
       "searchFlights": "항공편 검색",
       "bestDates": "최적 날짜",
       "enterRouteAndDate": "노선과 날짜를 입력하여 검색",
@@ -2603,7 +2485,6 @@
     },
     "energyComplex": {
       "noData": "에너지 데이터를 일시적으로 사용할 수 없습니다 - 재시도 예정",
-      "liveTape": "실시간 테이프",
       "liveTapeSource": "시장 호가",
       "infoTooltip": "<strong>에너지 복합</strong> 물리적 및 거래 가능한 에너지 신호를 한 곳에서 확인:<ul><li><strong>미국 에너지정보청 지표</strong>: WTI, Brent, 미국 생산, 재고</li><li><strong>라이브 시장</strong>: 원유 및 천연가스 같은 거래 가능한 에너지 가격</li><li><strong>목적</strong>: 물리적 에너지 스트레스를 광범위한 거시 및 상품 패널과 분리</li></ul>",
       "marketTape": "시장 시세",
@@ -2760,6 +2641,7 @@
       "infoTooltip": "<strong>섹터 히트맵</strong> S&P 500 섹터 성과를 한눈에 확인합니다. 색상 강도는 일일 변화의 규모를 반영합니다. 녹색 = 상승, 빨강 = 하락."
     },
     "fuelPrices": {
+      "unit": "미국 달러/L",
       "infoTooltip": "<strong>연료 가격</strong> 30개 이상의 국가에서 휘발유 및 경유의 소매 펌프 가격을 USD/리터로 정규화하여 비교. 가격은 공식 정부 공개 데이터 프로그램에서 수집되며 주간 단위로 업데이트됨. 가장 저렴한 국가와 가장 비싼 국가가 강조 표시됨. 전주 데이터를 사용할 수 있을 때 주 대비 변화를 표시.",
       "countries": "개국",
       "observedStale": "{{date}}, {{days}}일 전",
@@ -2819,7 +2701,7 @@
       "tagline": "WM Analyst, 알림 규칙, Claude용 MCP 포함",
       "cta": "Pro로 업그레이드 →",
       "dismiss": "닫기",
-      "promoBadge": "블랙 프라이데이",
+      "promoBadge": "블랙 프라이데이 연장",
       "promoHeadline": "첫 해 Pro {{savings}}% 할인",
       "promoTagline": "월 {{monthly}} 대신 월 {{perMonth}}, 연간 청구. 언제든지 취소할 수 있습니다. {{date}}에 종료됩니다.",
       "promoHeadlineYearlyOnly": "첫 해 Pro 연간 {{percent}}% 할인",
@@ -3569,7 +3451,12 @@
       "gateDescription": "국가별 보도는 Pro 기능입니다. 각 나라의 매체가 어떤 나라를 어떻게 보도했는지, 어디에서 보도가 없었는지 확인하세요.",
       "noOutletFromRegion": "이 기간에 {{region}} 매체 중 {{country}}을(를) 보도한 곳이 없습니다.",
       "intlOrganisations": "국제기구",
-      "checkingPlan": "요금제를 확인하는 중…"
+      "checkingPlan": "요금제를 확인하는 중…",
+      "storyMethodSharedWording": "\"동일 표현\"은 여러 뉴스룸의 헤드라인에서 연속된 5개 이상의 단어가 일치하는 경우를 보여줍니다. Reuters, AP, AFP가 같은 단어를 사용했거나 헤드라인이 이들 중 하나를 출처로 명시한 경우 통신사 배포 기사입니다. 일치 항목은 단어가 같다는 것을 나타낼 뿐, 그 이유를 설명하지는 않습니다.",
+      "sameWording": "동일 표현",
+      "sameWordingWire": "통신사 배포 기사, 매체: {{count}}",
+      "sameWordingUnrelated": "무관 매체: {{count}}",
+      "audienceDiaspora": "디아스포라 청중"
     },
     "widgetBuilder": {
       "loadFailed": "위젯 빌더를 열지 못했습니다. 페이지를 새로고침한 후 다시 시도해 주세요."
@@ -3842,7 +3729,6 @@
     "fatalities": "사망자",
     "actors": "당사자",
     "near": "인근",
-    "moreEvents": "추가 사건",
     "monitoring": "감시 중",
     "viewUSGS": "USGS에서 보기",
     "viewNRCan": "Earthquakes Canada에서 보기",
@@ -4584,6 +4470,20 @@
       "high": "높은 활동",
       "elevated": "활동 증가",
       "recent": "최근 언급"
+    },
+    "aiLab": {
+      "types": {
+        "corporate": "기업",
+        "academic": "학술",
+        "government": "정부",
+        "nonprofit": "비영리",
+        "industry": "산업",
+        "researchInstitute": "연구 기관"
+      },
+      "founded": "설립",
+      "parent": "소속 기관",
+      "focusAreas": "주요 분야",
+      "labsCount": "{{count}}개 랩"
     }
   },
   "signals": {
@@ -4672,8 +4572,6 @@
     "indexFell": "불안정 지수가 {{from}}에서 {{to}}로 하락({{change}}). 요인: {{driver}}",
     "geoAlert": "지리적 경보: {{location}}",
     "cascadeAlert": "인프라 연쇄 경보",
-    "infraAlert": "인프라 경보: {{name}}",
-    "countriesAffected": "{{count}}개국 영향, 최대 영향: {{impact}}",
     "alert": "경보: {{location}}",
     "multipleRegions": "다수 지역",
     "trending": "\"{{term}}\" 트렌딩 - {{hours}}시간 내 {{count}}건 언급",
@@ -4758,7 +4656,6 @@
     "security": "군사 활동",
     "information": "정보",
     "shareStory": "기사 공유",
-    "exportImage": "이미지 내보내기",
     "exportPdf": "PDF 내보내기",
     "new": "신규",
     "live": "실시간",
@@ -4774,9 +4671,6 @@
   },
   "preferences": {
     "display": "디스플레이",
-    "intelligence": "인텔리전스",
-    "media": "미디어",
-    "panels": "패널",
     "dataAndCommunity": "데이터 및 커뮤니티",
     "theme": "테마",
     "themeDesc": "자동으로 시스템 설정을 따릅니다.",
@@ -4834,7 +4728,9 @@
         "lapsed": "계정의 Pro 플랜이 활성 상태가 아닙니다.",
         "unavailable": "World Monitor에 도달하여 이 키를 확인할 수 없습니다. 나중에 다시 시도하세요."
       }
-    }
+    },
+    "productAnalytics": "제품 분석",
+    "productAnalyticsDesc": "페이지 뷰와 기능 사용을 기록하여 무엇이 효과적인지 파악합니다. 로그인 시 이벤트에는 계정 ID와 플랜이 포함됩니다. 이를 끄면 모든 제품 분석이 중지되며, 로그인한 계정은 모든 기기에서 선택 사항을 유지합니다."
   },
   "contextMenu": {
     "openCountryBrief": "국가 개요 열기",
@@ -4926,8 +4822,6 @@
     "features": {
       "orefSirens1": "실시간 이스라엘 미사일 및 로켓 경보",
       "orefSirens2": "경보 영역 지도 및 위협 분류",
-      "telegramIntel1": "큐레이션된 텔레그램 오픈소스 인텔리전스 채널",
-      "telegramIntel2": "거의 실시간 분쟁 및 지정학 업데이트",
       "xIntel1": "Curated public news accounts on X",
       "xIntel2": "API-fresh posts with official permalinks"
     }
@@ -5320,6 +5214,22 @@
           "2": "데이터 최신성 상태",
           "3": "국가 개요"
         }
+      },
+      "fires": {
+        "category": "자연 재해",
+        "purpose": "위성 열 이상 및 산불 탐지 지점을 표시하여 대형 화재, 산업용 플레어, 분쟁 인접 지역 화재를 파악할 수 있게 합니다.",
+        "source": "seed-fire-detections 서비스를 통해 NASA FIRMS 위성 열 탐지 데이터와 캐나다 CWFIS 및 BC 산불 피드를 결합했습니다.",
+        "freshness": "NASA FIRMS 및 산불 기관에서 10분마다 갱신되며, 개별 위성 통과는 실시간 대비 수 분에서 수 시간 지연될 수 있습니다.",
+        "confidence": "높은 FRP 탐지는 신뢰할 수 있는 열 신호이지만, 현지 맥락 없이는 산불과 농지 소각 또는 산업용 플레어를 위성만으로 구분할 수 없습니다.",
+        "limitations": {
+          "0": "지도는 갱신당 최대 500개의 탐지만 렌더링하며, 제한될 경우 레이어 행에 표시/전체 수가 나타납니다.",
+          "1": "짙은 구름, 연기 또는 위성 통과 간격으로 인해 활성 화재 탐지가 지연되거나 가려질 수 있습니다."
+        },
+        "related": {
+          "0": "자연재해",
+          "1": "기상 경보",
+          "2": "기후 이상"
+        }
       }
     },
     "fallback": {
@@ -5600,7 +5510,8 @@
       "agoHours": "{{count}}시간 전",
       "agoDays": "{{count}}일 전",
       "clear": "맑음",
-      "clouded": "구름 {{pct}}%",
+      "cloudAtPoint": "지점에 구름",
+      "sceneCloud": "장면 운량 {{pct}}%",
       "tabImage": "장면",
       "tabChange": "비교",
       "metaAcquired": "촬영",
@@ -5610,7 +5521,9 @@
       "metaScene": "장면 구름",
       "metaSun": "태양 고도",
       "showCloudy": "흐린 날짜 포함 ({{count}})",
-      "eventMark": "이벤트 {{date}}"
+      "eventMark": "이벤트 {{date}}",
+      "reportAnchor": "최초 보도 기준 · {{date}}",
+      "reportMark": "최초 보도 {{date}}"
     },
     "timelapse": {},
     "passDetail": {
@@ -5740,7 +5653,7 @@
       "change": "위치 변경",
       "showUtc": "UTC",
       "showLocal": "현지 시간",
-      "alert": "공개 데이터 위성이 상공을 통과하기 전과, 구름 없는 새 영상이 나올 때마다 알림",
+      "alert": "촬영 창과 확인된 변화에 대해 알림.",
       "alertCta": "알림 설정 · Pro",
       "height": {
         "collapsed": "시트 축소됨. 절반 높이로 확장",
@@ -5824,7 +5737,7 @@
       "clouded": "지점에 구름 · {{pct}}%",
       "cloudShadow": "지점에 그림자",
       "spotNotChecked": "지점 구름 불명",
-      "sceneCloud": "장면 {{pct}}% 구름 · 지점 불명",
+      "sceneCloud": "장면 운량 {{pct}}% · 지점의 구름 미확인",
       "radar": "레이더 · 구름의 영향 없음"
     },
     "tile": {
@@ -5842,17 +5755,29 @@
       "latest": "최신 영상",
       "nextPass": "다음 통과",
       "noImage": "최근 영상을 찾을 수 없음",
+      "noGeostationary": "이 주의보 전후의 정지궤도 영상이 없습니다",
       "noPass": "72시간 내 통과 예정 없음",
       "openEvidence": "증거 열기",
       "compareEvent": "전 / 후",
       "compareEventLocked": "전 / 후 · Pro",
+      "compareReport": "보도일 전후 위성 영상",
+      "compareReportLocked": "보도일 전후 위성 영상 · Pro",
       "compareSearching": "{{date}} 전후 장면을 찾는 중…",
       "compareNoAfter": "{{date}} 이후 맑은 장면이 아직 없습니다.",
+      "predatesEvent": "이 사건이 시작된 {{date}} 이전에 촬영됨",
       "compareNoAfterWindow": "{{date}} 이후 {{days}}일 동안 맑은 장면이 없습니다.",
       "compareNoBefore": "아카이브 기간에 {{date}} 이전 맑은 장면이 없습니다.",
       "compareFailed": "아카이브 검색에 실패했습니다. 다시 시도하세요.",
       "imageAlt": "{{source}} 위성 화면",
       "unavailable": "위성 영상을 불러오지 못했습니다.",
+      "evidenceWildfires": "광학 및 레이더 소실 범위",
+      "evidenceFloods": "레이더 수역 범위(구름 투과)",
+      "evidenceFloodsOptical": "광학 수역 범위(레이더 미제공)",
+      "evidenceStorms": "주의보 시각 전후 정지궤도 기상 영상",
+      "evidenceVolcanoes": "광학 화산재·용암·소실 범위",
+      "evidenceVolcanoesRadar": "레이더 지표 변화(광학 차폐)",
+      "evidenceLandslides": "광학 지표 변화",
+      "evidenceLandslidesRadar": "레이더 사면 변화(광학 차폐)",
       "fire": {
         "title": "위성 화재 감지",
         "detected": "감지됨",
@@ -5873,7 +5798,9 @@
         "mosaicNoLayer": "이 위성에 사용 가능한 일일 모자이크가 없습니다.",
         "mosaicUnavailable": "일일 모자이크를 불러올 수 없습니다.",
         "mosaicAlt": "NASA GIBS {{source}} {{date}} 일일 모자이크"
-      }
+      },
+      "startTerminal": "시점 터미널",
+      "endTerminal": "종점 터미널"
     },
     "site": {
       "heading": "모니터링 지점",
@@ -6071,7 +5998,6 @@
           "confirmTurnOff": "Claude에서의 로그인을 끄시겠습니까? 이미 로그인한 멤버는 최대 1시간 동안 액세스를 유지합니다.",
           "errors": {
             "invalid": "https://identity.anthropic.com/issuers/<issuer-id> 형식의 Claude 발급자 URL을 입력하세요.",
-            "inUse": "다른 World Monitor 계정이 이미 이 발급자를 신뢰합니다. 지원팀에 문의하세요.",
             "limit": "이 계정은 이미 최대 10개의 발급자를 신뢰합니다. 먼저 하나를 제거하세요.",
             "failed": "Claude에서의 로그인을 업데이트할 수 없습니다. 다시 시도하세요.",
             "loadFailed": "Claude에서의 로그인 설정을 로드할 수 없습니다."
@@ -6106,7 +6032,16 @@
         "failedBody": "전환을 확인할 수 없습니다. 다시 시도하기 전에 결제 포털에서 요금제를 확인하거나 support@worldmonitor.app으로 이메일을 보내세요.",
         "accountChangedTitle": "계정 변경됨",
         "accountChangedBody": "견적을 받은 후 계정이 전환되었습니다. Pro 연간 요금제로 전환할 계정에서 다시 시작하세요.",
-        "unavailable": "지금은 전환 가격을 계산할 수 없습니다. 몇 분 후 다시 시도하거나 support@worldmonitor.app으로 이메일을 보내세요."
+        "unavailable": "지금은 전환 가격을 계산할 수 없습니다. 몇 분 후 다시 시도하거나 support@worldmonitor.app으로 이메일을 보내세요.",
+        "declinedTitle": "결제 거절됨",
+        "declinedBody": "결제가 거절되어 요금제가 변경되지 않았습니다. 결제 포털에서 결제 수단을 업데이트한 후 다시 시도하세요."
+      },
+      "dataExport": {
+        "heading": "내 데이터",
+        "desc": "이 계정이 저장하는 데이터의 JSON 사본을 다운로드합니다: 프로필, 환경설정, 알림, 키(시크릿 제외), 청구 기록 및 이메일 기록.",
+        "button": "내 데이터 다운로드",
+        "preparing": "다운로드 준비 중…",
+        "failed": "다운로드에 실패했습니다. 다시 시도하거나 계정 이메일에서 지원팀에 문의하세요."
       }
     },
     "keywords": {

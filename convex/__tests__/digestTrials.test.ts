@@ -681,6 +681,56 @@ describe("7-day Pro digest trial (#11548)", () => {
     expect(full?.countries).toEqual(["UA", "CN", "PL"]);
   });
 
+  test("startDigestTrial falls back to matching webhook-verified enrollment when JWT omits email_verified, but rejects explicit false or mismatched email", async () => {
+    const t = convexTest(schema, modules);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("users", {
+        userId: VERIFIED_USER.subject,
+        email: VERIFIED_USER.email,
+        normalizedEmail: VERIFIED_USER.email,
+        firstSeenAt: POST_LAUNCH_NOW - 60_000,
+        lastSeenAt: POST_LAUNCH_NOW,
+      });
+      await ctx.db.insert("lifecycleEnrollments", {
+        userId: VERIFIED_USER.subject,
+        cohort: "treatment",
+        enrolledAt: POST_LAUNCH_NOW - 60_000,
+        emailVerifiedAt: POST_LAUNCH_NOW - 60_000,
+        verifiedEmail: VERIFIED_USER.email,
+      });
+    });
+
+    // Explicit false -> rejected even when enrollment has verifiedEmail
+    await expect(
+      t
+        .withIdentity({
+          subject: VERIFIED_USER.subject,
+          email: VERIFIED_USER.email,
+          emailVerified: false,
+        })
+        .mutation(api.digestTrials.startDigestTrial, { source: "d0" }),
+    ).rejects.toThrow(/EMAIL_NOT_VERIFIED|verified account email/i);
+
+    // Omitted claim with a different email -> rejected
+    await expect(
+      t
+        .withIdentity({
+          subject: VERIFIED_USER.subject,
+          email: "other@example.org",
+        })
+        .mutation(api.digestTrials.startDigestTrial, { source: "d0" }),
+    ).rejects.toThrow(/EMAIL_NOT_VERIFIED|verified account email/i);
+
+    // Omitted claim with the exact same webhook-verified email -> succeeds
+    const started = await t
+      .withIdentity({
+        subject: VERIFIED_USER.subject,
+        email: VERIFIED_USER.email,
+      })
+      .mutation(api.digestTrials.startDigestTrial, { source: "d0" });
+    expect(started.startedAt).toBe(POST_LAUNCH_NOW);
+  });
+
   test("a fitting followed country is found past the first three follows", async () => {
     const t = convexTest(schema, modules);
     await t.run(async (ctx) => {
@@ -702,5 +752,142 @@ describe("7-day Pro digest trial (#11548)", () => {
     });
     await t.withIdentity(VERIFIED_USER).mutation(api.digestTrials.startDigestTrial, { source: "d0" });
     expect((await fullRule(t))?.countries).toEqual(["CN"]);
+  });
+  test("getMyDigestTrialStatus reports eligible, active, ended and ineligible accounts so the S0 link never offers a second trial", async () => {
+    const t = convexTest(schema, modules);
+    expect(await t.query(api.digestTrials.getMyDigestTrialStatus, {})).toEqual({ state: "signed_out" });
+    // A brand-new account whose users row is not written yet is not pre-launch.
+    expect(
+      await t.withIdentity(VERIFIED_USER).query(api.digestTrials.getMyDigestTrialStatus, {}),
+    ).toEqual({ state: "unknown" });
+
+    await t.run(async (ctx) => {
+      await ctx.db.insert("users", {
+        userId: VERIFIED_USER.subject,
+        email: VERIFIED_USER.email,
+        normalizedEmail: VERIFIED_USER.email,
+        firstSeenAt: POST_LAUNCH_NOW - 60_000,
+        lastSeenAt: POST_LAUNCH_NOW,
+      });
+      await ctx.db.insert("users", {
+        userId: "user-pre-launch",
+        email: "old@example.org",
+        normalizedEmail: "old@example.org",
+        firstSeenAt: PRE_LAUNCH_TS,
+        lastSeenAt: POST_LAUNCH_NOW,
+      });
+    });
+    const authed = t.withIdentity(VERIFIED_USER);
+    expect(await authed.query(api.digestTrials.getMyDigestTrialStatus, {})).toEqual({ state: "eligible" });
+
+    await authed.mutation(api.digestTrials.startDigestTrial, { source: "d0" });
+    const endsAt = POST_LAUNCH_NOW + DIGEST_TRIAL_DURATION_MS;
+    expect(await authed.query(api.digestTrials.getMyDigestTrialStatus, {})).toEqual({
+      state: "active",
+      endsAt,
+    });
+
+    vi.setSystemTime(endsAt);
+    expect(await authed.query(api.digestTrials.getMyDigestTrialStatus, {})).toEqual({
+      state: "ended",
+      endsAt,
+    });
+
+    const preLaunch = t.withIdentity({
+      subject: "user-pre-launch",
+      email: "old@example.org",
+      emailVerified: true,
+    });
+    expect(await preLaunch.query(api.digestTrials.getMyDigestTrialStatus, {})).toEqual({
+      state: "ineligible",
+      reason: "ACCOUNT_PRE_LAUNCH",
+    });
+  });
+
+  test("a second start reports the existing trial's end date so the client can show it instead of an error", async () => {
+    const t = convexTest(schema, modules);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("users", {
+        userId: VERIFIED_USER.subject,
+        email: VERIFIED_USER.email,
+        normalizedEmail: VERIFIED_USER.email,
+        firstSeenAt: POST_LAUNCH_NOW - 60_000,
+        lastSeenAt: POST_LAUNCH_NOW,
+      });
+    });
+    const authed = t.withIdentity(VERIFIED_USER);
+    const first = await authed.mutation(api.digestTrials.startDigestTrial, { source: "d0" });
+    const refusal = await authed
+      .mutation(api.digestTrials.startDigestTrial, { source: "s0" })
+      .then(() => null, (err: unknown) => err as { data?: unknown });
+    // convex-test hands the data back serialized; the browser client parses it.
+    const data = typeof refusal?.data === "string" ? JSON.parse(refusal.data) : refusal?.data;
+    expect(data).toEqual({
+      code: "TRIAL_ALREADY_USED",
+      message: "This account has already used its 7-day Pro digest trial.",
+      endsAt: first.endsAt,
+    });
+  });
+
+  test("getMyDigestTrialStatus includes lifecycle cohort when enrolled and startDigestTrial accepts soft_wall", async () => {
+    const t = convexTest(schema, modules);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("users", {
+        userId: "user-holdout",
+        email: "holdout@example.org",
+        normalizedEmail: "holdout@example.org",
+        firstSeenAt: POST_LAUNCH_NOW - 60_000,
+        lastSeenAt: POST_LAUNCH_NOW,
+      });
+      await ctx.db.insert("lifecycleEnrollments", {
+        userId: "user-holdout",
+        cohort: "holdout",
+        enrolledAt: POST_LAUNCH_NOW - 60_000,
+      });
+      await ctx.db.insert("users", {
+        userId: "user-treatment",
+        email: "treatment@example.org",
+        normalizedEmail: "treatment@example.org",
+        firstSeenAt: POST_LAUNCH_NOW - 60_000,
+        lastSeenAt: POST_LAUNCH_NOW,
+      });
+      await ctx.db.insert("lifecycleEnrollments", {
+        userId: "user-treatment",
+        cohort: "treatment",
+        enrolledAt: POST_LAUNCH_NOW - 60_000,
+      });
+    });
+
+    const holdout = t.withIdentity({
+      subject: "user-holdout",
+      email: "holdout@example.org",
+      emailVerified: true,
+    });
+    expect(await holdout.query(api.digestTrials.getMyDigestTrialStatus, {})).toEqual({
+      state: "eligible",
+      cohort: "holdout",
+    });
+
+    const treatment = t.withIdentity({
+      subject: "user-treatment",
+      email: "treatment@example.org",
+      emailVerified: true,
+    });
+    expect(await treatment.query(api.digestTrials.getMyDigestTrialStatus, {})).toEqual({
+      state: "eligible",
+      cohort: "treatment",
+    });
+
+    const started = await treatment.mutation(api.digestTrials.startDigestTrial, {
+      source: "soft_wall",
+    });
+    expect(started.endsAt).toBeGreaterThan(started.startedAt);
+    const trialRow = await t.run(async (ctx) =>
+      ctx.db
+        .query("digestTrials")
+        .withIndex("by_userId", (q) => q.eq("userId", "user-treatment"))
+        .first(),
+    );
+    expect(trialRow?.source).toBe("soft_wall");
   });
 });

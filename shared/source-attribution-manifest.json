@@ -869,6 +869,9 @@
       "status": "excluded",
       "references": [
         {
+          "path": "scripts/seo-aeo-fanout-audit.mjs"
+        },
+        {
           "path": "server/_shared/llm-anthropic.ts"
         }
       ]
@@ -907,6 +910,9 @@
         },
         {
           "path": "scripts/lib/llm-telemetry.cjs"
+        },
+        {
+          "path": "scripts/llm-error-monitor.mjs"
         },
         {
           "path": "scripts/seed-forecasts.mjs"
@@ -966,6 +972,9 @@
           "path": "api/user/passkey-offer.ts"
         },
         {
+          "path": "scripts/backfill-clerk-users.mjs"
+        },
+        {
           "path": "server/auth-session.ts"
         }
       ]
@@ -1007,6 +1016,9 @@
       "references": [
         {
           "path": "scripts/ais-relay.cjs"
+        },
+        {
+          "path": "scripts/lib/zero-day-sensor-discovery.mjs"
         }
       ]
     },
@@ -1065,15 +1077,10 @@
       "host": "api.dataforseo.com",
       "provider": "api.dataforseo.com",
       "kind": "structured",
-      "observed": true,
+      "observed": false,
       "license": "Excluded: first-party, control-plane, UI, or rendering transport",
       "attribution": "Excluded from the external-provider count: not an ingested upstream dataset.",
-      "status": "excluded",
-      "references": [
-        {
-          "path": "scripts/seo-aio-collect.mjs"
-        }
-      ]
+      "status": "excluded"
     },
     {
       "host": "api.datos.gob.mx",
@@ -1208,6 +1215,9 @@
       "status": "terms-review",
       "references": [
         {
+          "path": "scripts/lib/zero-day-sensor-discovery.mjs"
+        },
+        {
           "path": "scripts/seed-national-debt.mjs"
         },
         {
@@ -1261,6 +1271,12 @@
         },
         {
           "path": "scripts/seed-research.mjs"
+        },
+        {
+          "path": "scripts/sentry-autofix/report.mjs"
+        },
+        {
+          "path": "scripts/sentry-autofix/select.mjs"
         }
       ]
     },
@@ -1656,6 +1672,9 @@
       "status": "terms-review",
       "references": [
         {
+          "path": "scripts/llm-error-monitor.mjs"
+        },
+        {
           "path": "scripts/notification-relay.cjs"
         },
         {
@@ -2034,6 +2053,20 @@
       "references": [
         {
           "path": "scripts/shared/news-catalog.json"
+        }
+      ]
+    },
+    {
+      "host": "app.openseo.so",
+      "provider": "app.openseo.so",
+      "kind": "structured",
+      "observed": true,
+      "license": "Excluded: first-party, control-plane, UI, or rendering transport",
+      "attribution": "Excluded from the external-provider count: not an ingested upstream dataset.",
+      "status": "excluded",
+      "references": [
+        {
+          "path": "scripts/seo-aio-collect.mjs"
         }
       ]
     },
@@ -4902,6 +4935,9 @@
           "path": "api/mcp/skill-extension/generated.ts"
         },
         {
+          "path": "scripts/lib/zero-day-sensor-discovery.mjs"
+        },
+        {
           "path": "scripts/seed-earthquakes.mjs"
         }
       ]
@@ -7241,6 +7277,9 @@
         },
         {
           "path": "scripts/seed-ukmto-incidents.mjs"
+        },
+        {
+          "path": "src/components/map-popup-hormuz.ts"
         }
       ]
     },
@@ -9358,6 +9397,9 @@
       "status": "terms-review",
       "references": [
         {
+          "path": "scripts/lib/zero-day-sensor-discovery.mjs"
+        },
+        {
           "path": "scripts/seed-economy.mjs"
         }
       ]
@@ -9953,6 +9995,20 @@
       "license": "Excluded: live-video playback transport; channel/provider terms apply separately",
       "attribution": "Excluded from the external-provider count: presentation-only HLS stream, not an ingested dataset.",
       "status": "excluded"
+    },
+    {
+      "host": "news.cn",
+      "provider": "news.cn",
+      "kind": "feed",
+      "observed": true,
+      "license": "Provider terms for this feed publisher; verify before redistribution",
+      "attribution": "Credit news.cn and link to the original feed publisher.",
+      "status": "terms-review",
+      "references": [
+        {
+          "path": "scripts/shared/news-catalog.json"
+        }
+      ]
     },
     {
       "host": "news.crunchbase.com",
@@ -10897,6 +10953,9 @@
       "attribution": "Credit overpass-api.de and link to the original upstream API/dataset.",
       "status": "terms-review",
       "references": [
+        {
+          "path": "scripts/check-storage-facility-coordinates.mjs"
+        },
         {
           "path": "scripts/fetch-osm-bases.mjs"
         }
@@ -12700,6 +12759,20 @@
       ]
     },
     {
+      "host": "services.swpc.noaa.gov",
+      "provider": "NOAA Space Weather Prediction Center (SWPC)",
+      "kind": "structured",
+      "observed": true,
+      "license": "U.S. government public domain data (NOAA / NWS)",
+      "attribution": "NOAA Space Weather Prediction Center (SWPC); link to the planetary K-index feed.",
+      "status": "reviewed",
+      "references": [
+        {
+          "path": "scripts/lib/zero-day-sensor-discovery.mjs"
+        }
+      ]
+    },
+    {
       "host": "services6.arcgis.com",
       "provider": "B.C. Evacuation Orders and Alerts",
       "kind": "structured",
@@ -13885,12 +13958,40 @@
       ]
     },
     {
+      "host": "techafricanews.com",
+      "provider": "techafricanews.com",
+      "kind": "feed",
+      "observed": true,
+      "license": "Provider terms for this feed publisher; verify before redistribution",
+      "attribution": "Credit techafricanews.com and link to the original feed publisher.",
+      "status": "terms-review",
+      "references": [
+        {
+          "path": "scripts/shared/news-catalog.json"
+        }
+      ]
+    },
+    {
       "host": "techcabal.com",
       "provider": "techcabal.com",
       "kind": "feed",
       "observed": true,
       "license": "Provider terms for this feed publisher; verify before redistribution",
       "attribution": "Credit techcabal.com and link to the original feed publisher.",
+      "status": "terms-review",
+      "references": [
+        {
+          "path": "scripts/shared/news-catalog.json"
+        }
+      ]
+    },
+    {
+      "host": "techcentral.co.za",
+      "provider": "techcentral.co.za",
+      "kind": "feed",
+      "observed": true,
+      "license": "Provider terms for this feed publisher; verify before redistribution",
+      "attribution": "Credit techcentral.co.za and link to the original feed publisher.",
       "status": "terms-review",
       "references": [
         {
@@ -15235,6 +15336,9 @@
           "path": "scripts/audit-sentry-resolve-pins.mjs"
         },
         {
+          "path": "scripts/sentry-autofix/select.mjs"
+        },
+        {
           "path": "scripts/sync-sentry-convex-probe-filters.mjs"
         },
         {
@@ -15720,6 +15824,9 @@
           "path": "api/ask.ts"
         },
         {
+          "path": "api/internal/_mcp-oauth-nonce.ts"
+        },
+        {
           "path": "api/mcp/skill-extension/generated.ts"
         },
         {
@@ -15871,6 +15978,9 @@
         },
         {
           "path": "src/config/web-origin.ts"
+        },
+        {
+          "path": "src/mcp-upgrade-main.ts"
         },
         {
           "path": "src/services/premium-fetch.ts"
@@ -18640,6 +18750,9 @@
       "status": "terms-review",
       "references": [
         {
+          "path": "scripts/_regional-energy-source.mjs"
+        },
+        {
           "path": "scripts/seed-fuel-prices.mjs"
         },
         {
@@ -20613,6 +20726,20 @@
       "references": [
         {
           "path": "scripts/seed-energy-intelligence.mjs"
+        }
+      ]
+    },
+    {
+      "host": "www.openstreetmap.org",
+      "provider": "www.openstreetmap.org",
+      "kind": "structured",
+      "observed": true,
+      "license": "Excluded: first-party, control-plane, UI, or rendering transport",
+      "attribution": "Excluded from the external-provider count: not an ingested upstream dataset.",
+      "status": "excluded",
+      "references": [
+        {
+          "path": "src/components/StorageFacilityMapPanel.ts"
         }
       ]
     },
@@ -22977,6 +23104,9 @@
           "path": "api/story.js"
         },
         {
+          "path": "scripts/backfill-clerk-users.mjs"
+        },
+        {
           "path": "scripts/build-accuracy-page.mjs"
         },
         {
@@ -23014,6 +23144,9 @@
         },
         {
           "path": "scripts/check-population-exposure.mjs"
+        },
+        {
+          "path": "scripts/check-storage-facility-coordinates.mjs"
         },
         {
           "path": "scripts/comparison-shortlist.mjs"
@@ -23058,6 +23191,9 @@
           "path": "scripts/live-pages/common.mjs"
         },
         {
+          "path": "scripts/llm-error-monitor.mjs"
+        },
+        {
           "path": "scripts/mcp-proxy-live-smoke.mjs"
         },
         {
@@ -23080,6 +23216,9 @@
         },
         {
           "path": "scripts/seed-no2-activity.mjs"
+        },
+        {
+          "path": "scripts/seo-aeo-fanout-audit.mjs"
         },
         {
           "path": "scripts/seo-indexnow-submit.mjs"
@@ -23137,6 +23276,12 @@
         },
         {
           "path": "src/embed/embed-url.ts"
+        },
+        {
+          "path": "src/mcp-grant-main.ts"
+        },
+        {
+          "path": "src/mcp-upgrade-main.ts"
         },
         {
           "path": "src/plugin-country-main.ts"
@@ -23489,15 +23634,10 @@
       "host": "xinhuanet.com",
       "provider": "xinhuanet.com",
       "kind": "feed",
-      "observed": true,
+      "observed": false,
       "license": "Provider terms for this feed publisher; verify before redistribution",
       "attribution": "Credit xinhuanet.com and link to the original feed publisher.",
-      "status": "terms-review",
-      "references": [
-        {
-          "path": "scripts/shared/news-catalog.json"
-        }
-      ]
+      "status": "excluded"
     },
     {
       "host": "yandex.com",

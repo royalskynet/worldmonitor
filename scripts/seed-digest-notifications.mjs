@@ -48,6 +48,7 @@ const { createAiRoutingPolicyResolver, withAiRoutingPolicy } = require('./lib/ai
 const { flushPendingLlmEvents } = require('./lib/llm-telemetry.cjs');
 const { fetchUserPreferences, extractUserContext, formatUserProfile } = require('./lib/user-context.cjs');
 const { fetchFollowedCountries } = require('./lib/followed-countries-fetch.cjs');
+const { fetchFollowedBeats } = require('./lib/followed-beats-fetch.cjs');
 const { Resend } = require('resend');
 const { normalizeResendSender } = require('./lib/resend-from.cjs');
 const {
@@ -115,6 +116,7 @@ import {
   leadGroundsAgainstStory,
 } from './lib/brief-llm.mjs';
 import { parseDigestOnlyUser } from './lib/digest-only-user.mjs';
+import { fetchDigestRules } from './lib/digest-rules-fetch.mjs';
 import {
   resolveNonDueSynthesisReuse,
   DEFAULT_NONDUE_SYNTHESIS_REUSE_MIN,
@@ -298,6 +300,7 @@ const BRIEF_ONLY_COMPOSE_BUDGET_MS = (() => {
 // must still bias only the first 3 in addedAt order so the soft uplift
 // matches what's gated.
 const FREE_TIER_FOLLOW_LIMIT = 3;
+const FREE_TIER_BEAT_LIMIT = 1;
 
 // Phase 3c — analyst-backed whyMatters enrichment via an internal Vercel
 // edge endpoint. When the endpoint is reachable + returns a string, it
@@ -1978,9 +1981,13 @@ async function composeAndStoreBriefForUser(userId, annotated, insightsNumbers, d
   // uplift, so missing data degrades to today's behavior, not to a
   // wrong brief.
   let followedCountriesUsed = [];
+  let followedBeatsUsed = [];
   try {
-    const followed = await fetchFollowedCountries(userId);
-    if (followed.length > 0) {
+    const [followed, followedBeats] = await Promise.all([
+      fetchFollowedCountries(userId),
+      fetchFollowedBeats(userId),
+    ]);
+    if (followed.length > 0 || followedBeats.length > 0) {
       const tier = await getUserTier(userId);
       // tier === null (relay unreachable) → fail-open: skip the clamp,
       // honor the user's full followed list. Same polarity as
@@ -1988,9 +1995,10 @@ async function composeAndStoreBriefForUser(userId, annotated, insightsNumbers, d
       // not silently demote a paying user's bias.
       const isFree = tier !== null && tier < 1;
       followedCountriesUsed = isFree ? followed.slice(0, FREE_TIER_FOLLOW_LIMIT) : followed;
+      followedBeatsUsed = isFree ? followedBeats.slice(0, FREE_TIER_BEAT_LIMIT) : followedBeats;
     }
   } catch (err) {
-    console.warn(`[digest] brief: followed-countries fetch threw for ${userId}:`, err?.message);
+    console.warn(`[digest] brief: followed-countries/beats fetch threw for ${userId}:`, err?.message);
   }
 
   // Compose envelope with synthesis pre-baked. The composer applies
@@ -2028,10 +2036,11 @@ async function composeAndStoreBriefForUser(userId, annotated, insightsNumbers, d
           }
         : undefined,
       followedCountries: followedCountriesUsed,
+      followedBeats: followedBeatsUsed,
     },
   );
 
-  // Operator-visible signal that the followed-country bias did
+  // Operator-visible signal that the followed-country / followed-beat bias did
   // (or did not) participate in this user's compose. Distinct log
   // line so the brief-filter-drops grep stays clean. Captures the
   // clamped list (post free-tier truncation) so an operator
@@ -2042,6 +2051,13 @@ async function composeAndStoreBriefForUser(userId, annotated, insightsNumbers, d
       `[digest] brief followed-bias user=${userId} ` +
         `count=${followedCountriesUsed.length} ` +
         `countries=${followedCountriesUsed.join(',')}`,
+    );
+  }
+  if (followedBeatsUsed.length > 0) {
+    console.log(
+      `[digest] brief followed-beats-bias user=${userId} ` +
+        `count=${followedBeatsUsed.length} ` +
+        `beats=${followedBeatsUsed.join(',')}`,
     );
   }
 
@@ -2377,46 +2393,28 @@ async function main() {
   // whether any story also ships in a digest. Never throws.
   await scanAndEnqueueWatchlistStoryEvents(nowMs);
 
-  let rules;
-  try {
-    const res = await fetch(`${CONVEX_SITE_URL}/relay/digest-rules`, {
-      method: 'GET',
-      headers: {
-        Authorization: `Bearer ${RELAY_SECRET}`,
-        'User-Agent': 'worldmonitor-digest/1.0',
-      },
-      signal: AbortSignal.timeout(10000),
-    });
-    if (!res.ok) {
-      console.error('[digest] Failed to fetch rules:', res.status);
-      await writeDigestLastRunMeta({
-        startedAtMs: nowMs,
-        status: 'error',
-        errorReason: `fetch_rules_http_${res.status}`,
-      });
-      // Not a `return`: a run that never obtained its rules delivered nothing,
-      // and resolving main() here let the process exit 0 — Railway recorded
-      // the 2026-09-16 relay-auth outage (#8208) as a green cron until the
-      // /api/health staleness window elapsed (#8215). Exit non-zero, the same
-      // way the brief-compose gate at the end of main() does, so a 401/5xx
-      // from the relay shows red immediately. The seed-meta write above stays
-      // first so health still sees the reason.
-      await flushPendingLlmEvents();
-      process.exit(1);
-    }
-    rules = await res.json();
-  } catch (err) {
-    console.error('[digest] Fetch rules failed:', err.message);
+  // Retries network errors, timeouts, 5xx and 429 a few times before giving
+  // up (scripts/lib/digest-rules-fetch.mjs). A run that never obtains its
+  // rules delivered nothing, so it still exits non-zero: resolving main()
+  // here let the 2026-09-16 relay-auth outage (#8208) show as a green cron
+  // until the /api/health staleness window elapsed (#8215). The seed-meta
+  // write stays first so health still sees the reason.
+  const rulesFetch = await fetchDigestRules({
+    url: `${CONVEX_SITE_URL}/relay/digest-rules`,
+    secret: RELAY_SECRET,
+    fetchImpl: (...args) => fetch(...args),
+  });
+  if (!rulesFetch.ok) {
+    console.error('[digest] Fetch rules failed:', rulesFetch.errorReason);
     await writeDigestLastRunMeta({
       startedAtMs: nowMs,
       status: 'error',
-      errorReason: `fetch_rules_failed:${err.message}`,
+      errorReason: rulesFetch.errorReason,
     });
-    // Same contract as the non-ok branch: a network failure or timeout
-    // reaching the relay is a failed run, not a quiet one (#8215).
     await flushPendingLlmEvents();
     process.exit(1);
   }
+  let rules = rulesFetch.rules;
 
   if (!Array.isArray(rules)) {
     console.error('[digest] Malformed rules response: expected an array');
@@ -3229,6 +3227,15 @@ async function main() {
 
   console.log(`[digest] Cron run complete: ${sentCount} digest(s) sent`);
 
+  // Heartbeat for the send phase (#11970). The default-brief pass below runs
+  // for up to BRIEF_ONLY_COMPOSE_BUDGET_MS, and a deploy that stopped the
+  // container during it left no heartbeat for a run that had already
+  // delivered every digest. The writes at the end of the run replace this one.
+  const sendPhaseRun = sendFailed > 0
+    ? { startedAtMs: nowMs, status: 'error', sentCount, errorReason: `send_failed:${sendFailed}:sent:${sentCount}` }
+    : { startedAtMs: nowMs, sentCount };
+  await writeDigestLastRunMeta(sendPhaseRun);
+
   // Default-brief pass: in-app briefs for paid users without a digest rule.
   // Runs after deliveries so it never delays a scheduled digest, and under a
   // time budget so a cold start (every user needs a fresh synthesis) cannot
@@ -3288,12 +3295,7 @@ async function main() {
   // on the next tick. A tick where no send succeeded still exits non-zero,
   // so an Upstash or relay outage keeps Railway red.
   if (sendFailed > 0) {
-    await writeDigestLastRunMeta({
-      startedAtMs: nowMs,
-      status: 'error',
-      sentCount,
-      errorReason: `send_failed:${sendFailed}:sent:${sentCount}`,
-    });
+    await writeDigestLastRunMeta(sendPhaseRun);
     if (sentCount === 0) {
       console.warn(`[digest] send: exiting non-zero — all ${sendFailed} attempted rule(s) failed`);
       await flushPendingLlmEvents();

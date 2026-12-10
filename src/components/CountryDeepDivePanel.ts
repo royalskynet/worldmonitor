@@ -12,7 +12,7 @@ import {
   getSourceTier,
   getSourceTierBadgeTitle,
   getSourceType,
-} from '@/config/feeds';
+} from '@/config/source-provenance';
 import { getCountryCentroid, ME_STRIKE_BOUNDS } from '@/services/country-geometry';
 import { getRpcBaseUrl } from '@/services/rpc-client';
 import { SupplyChainServiceClient } from '@/services/generated-rpc-clients';
@@ -80,6 +80,7 @@ import { describePublisherRoster, renderPublisherRosterElement } from './news/pu
 import { decodeHtmlEntities } from '@/utils/html-entities';
 import { renderFollowButton } from '@/utils/follow-button';
 import { renderNotifyCountryLink } from '@/utils/notify-country-link';
+import { createCountryBriefSoftWall } from './CountryBriefSoftWall';
 import { ASSUMED_ROUTE_BASIS, MEASURED_LNG_BASIS, SUPPORTED_GAS_MODEL_BASES, lngSharePct, lngWindowLabel } from '@/utils/gas-model-basis';
 import { countryEvidenceMarkdownArtifact } from '@/utils/export';
 import { attemptWebCountryDownload, countryDownloadMessage, type CountryTextDownload } from '@/utils/country-text-download';
@@ -101,6 +102,7 @@ const DEPENDENCY_FLAG_LABELS: Record<string, { text: string; cls: string }> = {
   DEPENDENCY_FLAG_DIVERSIFIABLE:            { text: 'Diversifiable',   cls: 'cdp-dep-ok' },
 };
 import { toApiUrl } from '@/services/runtime';
+import { premiumFetch } from '@/services/premium-fetch';
 import type { ComputeEnergyShockScenarioResponse, CrudeShareBaseline, ImageryChangeContext, ProductImpact, RegionalEnergyFeed } from '@/generated/client/worldmonitor/intelligence/v1/service_client';
 import { IMAGERY_CONTEXT_EXCLUSION, IMAGERY_CONTEXT_METHODOLOGY_HREF, imageryChangeSummary } from './_risk-imagery-context';
 import { setTrustedHtml, trustedHtml } from '@/utils/dom-utils';
@@ -205,6 +207,7 @@ export class CountryDeepDivePanel implements CountryBriefPanel {
   private briefBody: HTMLElement | null = null;
   private timelineBody: HTMLElement | null = null;
   private intelMemoryBody: HTMLElement | null = null;
+  private shockScenarioWidget: HTMLElement | null = null;
   private intelMemory: CountryIntelMemory | null = null;
   private intelMemorySignalCleanup: (() => void) | null = null;
   private scoreCard: HTMLElement | null = null;
@@ -258,6 +261,7 @@ export class CountryDeepDivePanel implements CountryBriefPanel {
   // Sibling teardown for the U8 "Notify me about this country" sub-action
   // mounted alongside the FollowButton. Same lifecycle constraints.
   private notifyLinkTeardown: (() => void) | null = null;
+  private softWallAuthUnsub: (() => void) | null = null;
 
   private readonly handleGlobalKeydown = (event: KeyboardEvent): void => {
     if (!this.panel.classList.contains('active')) return;
@@ -847,6 +851,7 @@ export class CountryDeepDivePanel implements CountryBriefPanel {
         ? this.makeLoading(t('countryBrief.intelMemory.loading'))
         : this.makeProLocked(t('countryBrief.intelMemory.proLocked')));
     }
+    if (this.shockScenarioWidget?.isConnected) this.shockScenarioWidget.replaceWith(this.renderShockScenarioWidget());
     if (hasAccess && this.currentCode) {
       if (this.foodStocksBody) void this.renderFoodStocks(this.currentCode, this.foodStocksBody);
       if (this.demographicsBody) void this.renderDemographicsCapability(this.currentCode, this.demographicsBody);
@@ -1647,7 +1652,7 @@ export class CountryDeepDivePanel implements CountryBriefPanel {
       const norm = total > 0 ? total : 1;
 
       const wrap = this.el('div', 'cdp-energy-donut-wrap');
-      wrap.append(this.buildDonutSvg(segments, norm, 'Primary\nEnergy'));
+      wrap.append(this.buildDonutSvg(segments, norm, 'Electricity\nMix'));
       const legend = this.el('div', 'cdp-energy-legend');
       for (const seg of segments) {
         const pct = (seg.value / norm) * 100;
@@ -1715,7 +1720,9 @@ export class CountryDeepDivePanel implements CountryBriefPanel {
 
       const tbody = this.el('tbody', '');
       const observed = new Set(data.jodiOilObservedMeasurements ?? []);
-      const fmtKbd = (value: number, path: string) => value > 0 || (value === 0 && observed.has(path)) ? `${value} kbd` : '\u2014';
+      const formatKbdValue = (value: number): string =>
+        value === 0 ? '0 kbd' : `${Number(value.toFixed(1)).toLocaleString('en-US')} kbd`;
+      const fmtKbd = (value: number, path: string) => value > 0 || (value === 0 && observed.has(path)) ? formatKbdValue(value) : '\u2014';
       const rows: Array<{ label: string; key: string; demand: number; imports: number }> = [
         { label: 'Gasoline', key: 'gasoline', demand: data.gasolineDemandKbd, imports: data.gasolineImportsKbd },
         { label: 'Diesel', key: 'diesel', demand: data.dieselDemandKbd, imports: data.dieselImportsKbd },
@@ -1734,7 +1741,7 @@ export class CountryDeepDivePanel implements CountryBriefPanel {
       }
       if (data.crudeImportsKbd > 0 || (data.crudeImportsKbd === 0 && observed.has('crude.importsKbd'))) {
         const tr = this.el('tr', '');
-        for (const val of ['Crude', '\u2014', `${data.crudeImportsKbd} kbd`]) {
+        for (const val of ['Crude', '\u2014', formatKbdValue(data.crudeImportsKbd)]) {
           const td = this.el('td', '');
           td.textContent = val;
           td.style.cssText = 'padding:2px 4px';
@@ -1752,7 +1759,15 @@ export class CountryDeepDivePanel implements CountryBriefPanel {
       // seed-jodi-gas publishes ONE month of TOTDEMO (dataMonth = YYYY-MM), so
       // TJ/36000 is bcm for that single month. Label it BCM/mo — annualizing
       // x12 would fabricate a season-free yearly figure from one data point.
-      const totalBcmMonth = Math.round(data.gasTotalDemandTj / 36000);
+      // Some countries (e.g. China) report JODI gas imports without TOTDEMO,
+      // which arrives as 0; show "n/a" rather than a misleading "0 BCM/mo".
+      const gasObserved = new Set(data.jodiGasObservedMeasurements ?? []);
+      const rawBcmMonth = data.gasTotalDemandTj / 36000;
+      const gasDemandText = data.gasTotalDemandTj > 0
+        ? `${rawBcmMonth >= 1 ? Math.round(rawBcmMonth) : rawBcmMonth.toFixed(1)} BCM/mo`
+        : gasObserved.has('totalDemandTj')
+          ? '0 BCM/mo'
+          : 'n/a';
       const lngShare = data.gasLngShare;
       const pipeShare = Math.max(0, 100 - lngShare);
       const lngColor = lngShare > 80 ? '#ef4444' : lngShare >= 40 ? '#f59e0b' : '#22c55e';
@@ -1763,7 +1778,7 @@ export class CountryDeepDivePanel implements CountryBriefPanel {
       row.style.cssText = 'display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:calc(12px * var(--wm-panel-effective-scale, 1))';
 
       const gasMonth = data.jodiGasDataMonth ? ` (${data.jodiGasDataMonth})` : '';
-      const gasLabel = this.el('span', '', `Gas demand${gasMonth}: ${totalBcmMonth} BCM/mo`);
+      const gasLabel = this.el('span', '', `Gas demand${gasMonth}: ${gasDemandText}`);
       const lngBadge = this.el('span', '');
       lngBadge.style.cssText = `background:${lngColor};color:#fff;padding:1px 5px;border-radius:3px;font-size:calc(11px * var(--wm-panel-effective-scale, 1))`;
       lngBadge.textContent = `Liquefied natural gas ${lngShare.toFixed(0)}%`;
@@ -1852,7 +1867,9 @@ export class CountryDeepDivePanel implements CountryBriefPanel {
         const row = this.el('div', '');
         row.style.cssText = 'font-size:calc(12px * var(--wm-panel-effective-scale, 1));margin-bottom:4px';
         const deltaSign = data.gasStorageChange1d >= 0 ? '+' : '';
-        row.textContent = `EU Gas Storage: ${data.gasStorageFillPct.toFixed(1)}% (${deltaSign}${data.gasStorageChange1d.toFixed(1)}% today, ${data.gasStorageTrend}) as of ${data.gasStorageDate}`;
+        // Trend 'unknown' means no consecutive gas day to diff; the RPC sends that change as 0.
+        const delta = data.gasStorageTrend === 'unknown' ? '' : `${deltaSign}${data.gasStorageChange1d.toFixed(1)} pp today, `;
+        row.textContent = `EU Gas Storage: ${data.gasStorageFillPct.toFixed(1)}% (${delta}${data.gasStorageTrend}) as of ${data.gasStorageDate}`;
         section.append(row);
       }
 
@@ -2338,9 +2355,18 @@ export class CountryDeepDivePanel implements CountryBriefPanel {
   private renderShockScenarioWidget(): HTMLElement {
     const wrapper = this.el('div', '');
     wrapper.style.cssText = 'margin-top:12px;border-top:1px solid #374151;padding-top:10px';
+    // syncCountryPremiumSectionsAccess swaps this element when access changes.
+    this.shockScenarioWidget = wrapper;
 
     const title = this.el('div', 'cdp-subtitle', 'Shock Scenario');
     wrapper.append(title);
+
+    if (!this.canRequestPremium()) {
+      const gateEl = this.makeProLocked('Upgrade to PRO for energy shock scenarios');
+      gateEl.addEventListener('click', () => trackGateHit('energy-shock-scenario'), { once: true });
+      wrapper.append(gateEl);
+      return wrapper;
+    }
 
     const controls = this.el('div', '');
     controls.style.cssText = 'display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px';
@@ -2402,7 +2428,7 @@ export class CountryDeepDivePanel implements CountryBriefPanel {
       coverageBadge.textContent = '';
 
       const url = (this.source?.mode === 'host' ? (path: string) => `https://www.worldmonitor.app${path}` : toApiUrl)(`/api/intelligence/v1/compute-energy-shock?country_code=${encodeURIComponent(code)}&chokepoint_id=${encodeURIComponent(chokepoint)}&disruption_pct=${disruption}&fuel_mode=${encodeURIComponent(fuelModeSelect.value)}`);
-      (this.source?.fetch ?? globalThis.fetch)(url, { signal: this.signal })
+      (this.source?.fetch ?? premiumFetch)(url, { signal: this.signal })
         .then((r) => { if (!r.ok) throw new Error('Scenario unavailable'); return r.json(); })
         .then((result) => result as ComputeEnergyShockScenarioResponse)
         .then((result) => {
@@ -2736,7 +2762,7 @@ export class CountryDeepDivePanel implements CountryBriefPanel {
     const table = this.el('table', 'cdp-maritime-table');
     const thead = this.el('thead');
     const headerRow = this.el('tr');
-    for (const col of ['Port', 'Tanker Calls (30d)', 'Trend', 'Import vessel capacity (tonnes)', 'Export vessel capacity (tonnes)']) {
+    for (const col of ['Port', 'Tanker Calls (30d)', 'Trend', 'Import cargo (tonnes)', 'Export cargo (tonnes)']) {
       const th = this.el('th', '', col);
       headerRow.append(th);
     }
@@ -2749,11 +2775,6 @@ export class CountryDeepDivePanel implements CountryBriefPanel {
 
       const nameCell = this.el('td', 'cdp-maritime-port');
       nameCell.textContent = port.portName;
-      if (port.anomalySignal) {
-        const badge = this.el('span', 'cdp-maritime-anomaly', '\u26A0');
-        badge.title = 'Traffic anomaly detected';
-        nameCell.append(badge);
-      }
       tr.append(nameCell);
 
       const callsCell = this.el('td', '', String(port.tankerCalls30d));
@@ -2771,11 +2792,13 @@ export class CountryDeepDivePanel implements CountryBriefPanel {
       }
       tr.append(trendCell);
 
-      const fmtDwt = (v: number): string =>
+      const fmtTonnes = (v: number): string =>
         v >= 1_000_000 ? `${(v / 1_000_000).toFixed(1)}M` : v >= 1_000 ? `${(v / 1_000).toFixed(0)}K` : String(Math.round(v));
 
-      tr.append(this.el('td', '', fmtDwt(port.importTankerDwt)));
-      tr.append(this.el('td', '', fmtDwt(port.exportTankerDwt)));
+      const importTonnes = port.importTankerTonnes ?? port.importTankerDwt;
+      const exportTonnes = port.exportTankerTonnes ?? port.exportTankerDwt;
+      tr.append(this.el('td', '', fmtTonnes(importTonnes)));
+      tr.append(this.el('td', '', fmtTonnes(exportTonnes)));
 
       tbody.append(tr);
     }
@@ -2784,11 +2807,22 @@ export class CountryDeepDivePanel implements CountryBriefPanel {
     scrollWrap.append(table);
     this.maritimeBody.append(scrollWrap);
 
-    if (data.fetchedAt) {
-      const dateStr = data.fetchedAt.split('T')[0] ?? data.fetchedAt;
-      const footer = this.el('div', 'cdp-section-source', `Source: IMF PortWatch \u00B7 as of ${dateStr}`);
-      this.maritimeBody.append(footer);
+    const formatIsoDateShort = (iso: string): string => {
+      const datePart = iso.split('T')[0] ?? iso;
+      const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(datePart);
+      if (!match) return datePart;
+      const parsed = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+      if (Number.isNaN(parsed.getTime())) return datePart;
+      return parsed.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+    };
+    const footerParts = ['Source: IMF PortWatch'];
+    if (data.dataAsOf) {
+      footerParts.push(`30 days to ${formatIsoDateShort(data.dataAsOf)}`);
     }
+    if (data.fetchedAt) {
+      footerParts.push(`fetched ${formatIsoDateShort(data.fetchedAt)}`);
+    }
+    this.maritimeBody.append(this.el('div', 'cdp-section-source', footerParts.join(' \u00B7 ')));
   }
 
   public updateTradeExposure(data: GetCountryChokepointIndexResponse | null, sectors?: SectorExposureSummary[]): void {
@@ -3943,7 +3977,7 @@ export class CountryDeepDivePanel implements CountryBriefPanel {
     );
     this.mountFiveFactorScorecard(code, fiveFactorScorecardBody);
 
-    const [maritimeCard, maritimeBody] = this.sectionCard('maritime', 'Maritime Activity', 'Port-level tanker call volume and import/export cargo weight over 30 days. ⚠ badge = port running below 50% of its 30-day baseline. Source: IMF PortWatch.');
+    const [maritimeCard, maritimeBody] = this.sectionCard('maritime', 'Maritime Activity', 'Port-level tanker call volume and estimated import/export cargo weight over 30 days. Source: IMF PortWatch.');
     this.maritimeBody = maritimeBody;
     maritimeBody.append(this.makeLoading('Loading port activity\u2026'));
 
@@ -4033,7 +4067,12 @@ export class CountryDeepDivePanel implements CountryBriefPanel {
     bodyGrid.append(fiveFactorScorecardCard, factsCard, ...(chinaSummaryCard ? [chinaSummaryCard] : []), signalsCard, timelineCard, ...(historyCard ? [historyCard] : []), ...(intelMemoryCard ? [intelMemoryCard] : []), newsCard, militaryCard, sanctionsCard, economicCard, no2ActivityCard, housingCard, debtCard, comtradeCard, tariffCard, tradeCard, costShockCalcCard, productImportsCard, marketsCard, energyCard, maritimeCard, commodityVulnerabilityCard, foodStocksCard, infraCard, demographicsCard);
     const lead = this.el('div', 'cdp-overview-lead');
     lead.append(briefCard, summaryGrid);
-    shell.append(header, lead, bodyGrid);
+    const softWallHost = this.buildSoftWallHost(country, code);
+    if (softWallHost) {
+      shell.append(header, softWallHost, lead, bodyGrid);
+    } else {
+      shell.append(header, lead, bodyGrid);
+    }
     this.content.append(shell);
     const sectionOrder = [briefCard, ...Array.from(bodyGrid.children)];
     this.sections.sort((a, b) => sectionOrder.indexOf(a.card) - sectionOrder.indexOf(b.card));
@@ -4354,6 +4393,20 @@ export class CountryDeepDivePanel implements CountryBriefPanel {
     }
   }
 
+  private buildSoftWallHost(country: string, code: string): HTMLElement | null {
+    if (this.source?.mode === 'host') return null;
+    this.softWallAuthUnsub?.();
+    const softWall = createCountryBriefSoftWall({
+      country,
+      code,
+      onRestoreFocus: () => {
+        this.closeButton.focus();
+      },
+    });
+    this.softWallAuthUnsub = () => softWall.destroy();
+    return softWall.element;
+  }
+
   private tearDownFollowButton(): void {
     if (this.followButtonTeardown) {
       try {
@@ -4370,6 +4423,14 @@ export class CountryDeepDivePanel implements CountryBriefPanel {
         /* swallow */
       }
       this.notifyLinkTeardown = null;
+    }
+    if (this.softWallAuthUnsub) {
+      try {
+        this.softWallAuthUnsub();
+      } catch {
+        /* swallow */
+      }
+      this.softWallAuthUnsub = null;
     }
   }
 
@@ -4771,7 +4832,45 @@ export class CountryDeepDivePanel implements CountryBriefPanel {
     this.panel.classList.remove('active');
     this.panel.setAttribute('aria-hidden', 'true');
     document.removeEventListener('keydown', this.handleGlobalKeydown);
-    if (this.lastFocusedElement) this.lastFocusedElement.focus();
+    if (this.lastFocusedElement) {
+      const inView = this.isElementVisibleForFocus(this.lastFocusedElement);
+      // A map marker sits inside the clipped map container, which must never
+      // scroll: scrolling it shifts the map overlays (#12062). If the saved
+      // target is the map container itself or outside it, allow outer scrolling
+      // so off-screen focus stays visible.
+      const map = this.lastFocusedElement.parentElement?.closest<HTMLElement>('.map-container');
+      // A marker's map can itself be scrolled off the page. Scroll the page to
+      // the map (scrollIntoView moves the map's ancestors, not its content),
+      // then focus the marker without scrolling.
+      if (map && !this.isElementVisibleForFocus(map)) {
+        map.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+      this.lastFocusedElement.focus({ preventScroll: inView || Boolean(map) });
+    }
+  }
+
+  private isElementVisibleForFocus(el: HTMLElement): boolean {
+    const rect = el.getBoundingClientRect();
+    let left = 0;
+    let top = 0;
+    let right = window.innerWidth;
+    let bottom = window.innerHeight;
+    for (
+      let parent = el.parentElement;
+      parent && parent !== document.body && parent !== document.documentElement;
+      parent = parent.parentElement
+    ) {
+      const style = getComputedStyle(parent);
+      const overflow = `${style.overflow}${style.overflowX}${style.overflowY}`;
+      if (/(auto|scroll|hidden|clip)/.test(overflow)) {
+        const pr = parent.getBoundingClientRect();
+        left = Math.max(left, pr.left);
+        top = Math.max(top, pr.top);
+        right = Math.min(right, pr.right);
+        bottom = Math.min(bottom, pr.bottom);
+      }
+    }
+    return rect.bottom > top && rect.top < bottom && rect.right > left && rect.left < right;
   }
 
   private getFocusableElements(): HTMLElement[] {

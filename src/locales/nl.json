@@ -360,78 +360,16 @@
       "skipSetupPro": "Sla de setup over: meld je aan met World Monitor Pro om cloudgegevens te gebruiken in plaats van je eigen API-sleutels.",
       "getPro": "World Monitor Pro ophalen"
     },
-    "countryIntel": {
-      "identifying": "Land identificeren...",
-      "locating": "Regio lokaliseren...",
-      "instabilityIndex": "Instabiliteitsindex",
-      "protests": "protesten",
-      "militaryAircraft": "miljoen vliegtuigen",
-      "militaryVessels": "miljoen schepen",
-      "outages": "storingen",
-      "earthquakes": "aardbevingen",
-      "loadingIndex": "Index laden...",
-      "loadingMarkets": "Voorspellingsmarkten laden...",
-      "generatingBrief": "Inlichtingenoverzicht genereren...",
-      "unavailable": "AI-briefing momenteel niet beschikbaar.",
-      "cached": "in cache",
-      "fresh": "Vers",
-      "noMarkets": "Geen voorspellingsmarkten gevonden",
-      "predictionMarkets": "Voorspellingsmarkten"
-    },
     "countryBrief": {
-      "components": {
-        "unrest": "Onrust",
-        "conflict": "Conflicten",
-        "security": "Militaire activiteit",
-        "information": "Informatie"
-      },
-      "signals": {
-        "protests": "protesten",
-        "militaryAir": "miljoen vliegtuigen",
-        "militarySea": "miljoen schepen",
-        "outages": "storingen",
-        "earthquakes": "aardbevingen",
-        "displaced": "ontheemd",
-        "climate": "Klimaatstress",
-        "conflictEvents": "conflictgebeurtenissen",
-        "gpsJammingZones": "Navigatiestoringszones",
-        "activeStrikes": "actieve stakingen",
-        "aviationDisruptions": "luchthavenstoringen"
-      },
-      "loadingIndex": "Index laden...",
-      "identifying": "Land identificeren...",
-      "locating": "Regio lokaliseren...",
-      "limitedCoverage": "Beperkte dekking",
-      "instabilityIndex": "Instabiliteitsindex",
-      "notTracked": "Niet gemonitord — {{country}} staat niet op de Country Instability Index tier-1 lijst",
-      "intelBrief": "Inlichtingenoverzicht",
-      "generatingBrief": "Inlichtingenoverzicht genereren...",
-      "topNews": "Topnieuws",
-      "activeSignals": "Actieve signalen",
-      "timeline": "7-daagse tijdlijn",
-      "predictionMarkets": "Voorspellingsmarkten",
-      "loadingMarkets": "Voorspellingsmarkten laden...",
-      "infrastructure": "Blootstelling aan infrastructuur",
-      "briefUnavailable": "AI-briefing momenteel niet beschikbaar.",
-      "cached": "in cache",
-      "fresh": "Vers",
-      "noMarkets": "Geen voorspellingsmarkten gevonden",
-      "timeAgo": {
-        "m": "{{count}}m geleden",
-        "h": "{{count}}u geleden",
-        "d": "{{count}}d geleden"
-      },
       "infra": {
         "pipeline": "Pijpleidingen",
         "cable": "Onderzeese kabels",
         "datacenter": "Datacenters",
         "base": "Militaire bases",
-        "nuclear": "Nabij nucleair",
-        "port": "Havens"
+        "nuclear": "Nabij nucleair"
       }
     },
     "story": {
-      "shareTitle": "Deel verhaal",
       "close": "Dichtbij",
       "generating": "Verhaal genereren...",
       "save": "Opslaan",
@@ -625,7 +563,8 @@
         "storageFacilities": "Opslagfaciliteiten",
         "fuelShortages": "Brandstoftekort",
         "liveTankers": "Live tankerposities",
-        "hormuzBypass": "Hormuz-omleiding STS"
+        "hormuzBypass": "Hormuz-omleiding STS",
+        "aiLabs": "AI-onderzoekslaboratoria"
       },
       "layersTitle": "Lagen",
       "layerSearch": "Lagen zoeken...",
@@ -656,7 +595,6 @@
         "advisory": "Adviserend",
         "repairShip": "Reparatie schip",
         "internetOutage": "Internetstoring",
-        "medium": "gemiddeld",
         "news": "Nieuws",
         "undisclosed": "Niet openbaar gemaakt",
         "stake": "inzet",
@@ -830,7 +768,8 @@
           "canadaAlerts": "Provinciale openbare-veiligheidswaarschuwingen van Alberta Emergency Alert, B.C. Evacuation Orders and Alerts en SaskAlert",
           "notamAirspace": "Tijdelijke vliegbeperkingen en beperkt, gevaar- en verboden luchtruim van FAA NOTAMs, nu van kracht of binnen 24 uur van start",
           "no2Activity": "Richting van de NO2-activiteit uit Sentinel-5P voor 167 landen en 32 industriële clusters: het laatste venster van 56 dagen tegenover dezelfde data in voorgaande jaren, na een dode band van 10%. Bevat gewijzigde Copernicus Sentinel-gegevens.",
-          "reservoirLevels": "Waterniveau van strategische stuwmeren en meren volgens de satellietlidar ICESat-2 van NASA, vergeleken met het gebruikelijke niveau voor de maand. NASA publiceert elke overkomst ongeveer twee maanden na de meting."
+          "reservoirLevels": "Waterniveau van strategische stuwmeren en meren volgens de satellietlidar ICESat-2 van NASA, vergeleken met het gebruikelijke niveau voor de maand. NASA publiceert elke overkomst ongeveer twee maanden na de meting.",
+          "techAILabs": "AI-onderzoekslaboratoria van bedrijven, universiteiten, overheid en non-profitorganisaties"
         },
         "notes": {
           "timeAffects": "Beïnvloedt: aardbevingen, weer, protesten, stroomstoringen"
@@ -942,9 +881,6 @@
       "translationUnavailable": "Vertaling niet beschikbaar. Controleer de instellingen van je AI-provider en probeer het opnieuw."
     },
     "countryBrief": {
-      "shareStory": "Deel verhaal",
-      "printPdf": "Afdrukken / PDF",
-      "exportData": "Gegevens exporteren",
       "moreActions": "Meer acties",
       "shareLink": "Link delen",
       "sources": {
@@ -976,7 +912,6 @@
       "vsUsual": "ten opzichte van normaal",
       "title": "Pentagon Pizza-index",
       "tensionsTitle": "Geopolitieke spanningen",
-      "tensionsSource": "Spanningen: World Monitor op basis van GDELT-gebeurtenissen",
       "insufficientData": "Onvoldoende gegevens",
       "evidenceStrikes": "Gemelde aanvallen in 3 dagen ({{countries}}): {{value}}",
       "evidenceAirports": "Verstoorde luchthavens: {{value}}",
@@ -989,15 +924,10 @@
       "evidenceSanctions": "Nieuwe Amerikaanse sancties deze week ({{country}}): {{value}}",
       "evidenceUsual": "(normaal {{value}})",
       "pizzaUnavailable": "Activiteit van pizzeria's niet beschikbaar",
-      "source": "Bron:",
       "defcon": "DEFCON {{level}}",
       "updated": "Bijgewerkt {{timeAgo}}",
       "statusClosed": "GESLOTEN",
       "statusSpike": "PIEK",
-      "statusHigh": "HOOG",
-      "statusElevated": "VERHOOGD",
-      "statusNominal": "NOMINAAL",
-      "statusQuiet": "RUSTIG",
       "justNow": "zojuist",
       "minutesAgo": "{{m}}m geleden",
       "hoursAgo": "{{h}}u geleden",
@@ -1198,7 +1128,6 @@
       "noIndicatorData": "Nog geen indicatorgegevens — Federal Reserve Economic Data wordt mogelijk geladen",
       "in": "in",
       "indicators": "Indicatoren",
-      "gov": "Regering",
       "noSpending": "Geen recente overheidsprijzen",
       "awards": "onderscheidingen",
       "centralBanks": "Centrale banken",
@@ -1315,7 +1244,6 @@
       "latestChange": "Laatste verandering",
       "accelerating": "Versnelt",
       "inDays": "in {{days}} dagen",
-      "crossBorderNote": "VN-Vluchtelingenagentschap Operational Data Portal: personen die grenzen overstaken in elke crisis, vanuit de meest recente landverslagen. Situaties overlappen, dus worden niet bij elkaar opgeteld.",
       "last7And30": "Laatste 7 / 30 dagen",
       "staleReport": "Verouderd rapport",
       "reported": "Aantal",
@@ -1350,7 +1278,6 @@
     },
     "cii": {
       "infoTooltip": "<strong>Methodologie</strong><ul><li><strong>U</strong>nrest: burgerlijke onrust en protesten</li><li><strong>C</strong>aanval: intensiteit van gewapende conflicten</li><li><strong>S</strong>veiligheid: militaire vluchten/schepen voorbij territorium</li><li><strong>I</strong>nformatie: nieuwssnelheid en correlatie van focuspunten</li><li>Hotspot-nabijheidsboost (strategische locaties)</li></ul><em>U:C:S:I-waarden tonen componentscores.</em> Focal Point Detection correleert nieuwsentiteiten met kaartsignalen voor nauwkeurige scores.",
-      "noSignals": "Geen instabiliteitssignalen gedetecteerd",
       "_methodologyLink_translatorNote": "TRANSLATION TODO (#3725): localize methodologyLink. English value is shipped to every locale as a stop-gap so the methodology link is present in all languages. Safe to translate independently of infoTooltip — the two render as a single tooltip via concatenation in CIIPanel.ts.",
       "methodologyLink": "Inclusief per-land baseline + event multiplier — zie /docs/methodology/cii-risk-scores voor de gepubliceerde tabel",
       "sectionFollowing": "Gevolgd",
@@ -1419,7 +1346,6 @@
       "divested": "Afgestoten",
       "asset": "Activum",
       "country": "Land",
-      "sector": "Sector",
       "investment": "Investering",
       "year": "Jaar",
       "noMatch": "Geen investeringen die aan de filters voldoen",
@@ -1459,8 +1385,7 @@
       "noRisks": "Geen significante risico's gedetecteerd",
       "levels": {
         "high": "Hoog",
-        "medium": "Matig",
-        "low": "Laag"
+        "medium": "Matig"
       },
       "trend": "Trend",
       "trends": {
@@ -1468,17 +1393,7 @@
         "deEscalating": "De-escalerend",
         "stable": "Stabiel"
       },
-      "insufficientData": "Onvoldoende gegevens",
-      "unableToAssess": "Kan het risiconiveau niet beoordelen.",
-      "enableDataSources": "Schakel databronnen in om te beginnen met monitoren.",
-      "requiredDataSources": "Vereiste databronnen",
-      "optionalSources": "Optionele bronnen",
-      "enableCoreFeeds": "Kernfeeds inschakelen",
-      "waitingForData": "Wachten op gegevens...",
       "refresh": "Verversen",
-      "learningMode": "Leermodus - nog {{minutes}} min tot betrouwbaar",
-      "noData": "geen gegevens",
-      "enable": "Inschakelen",
       "convergenceMetric": "Convergentie",
       "topCiiScore": "Hoogste landinstabiliteitsscore",
       "infraEvents": "Infrastructuurgebeurtenissen",
@@ -1550,7 +1465,6 @@
       "frameworkNote": "Geldt alleen voor door client gegenereerde analyse",
       "loadingServerInsights": "Serverinzichten laden...",
       "usingCachedBrief": "Gecached samenvatting gebruiken...",
-      "multiPerspectiveAnalysis": "Multi-perspectief analyse...",
       "generatingBriefSub": "Samenvatting genereren: {{msg}}",
       "breakingConfirmed": "BREAKING & BEVESTIGD",
       "multiSource": "Multi-bron",
@@ -1704,31 +1618,6 @@
       },
       "infoTooltip": "<strong>Dienststatus</strong> Live operationele status van grote cloudplatforms, financiële infrastructuur en kritieke internetdiensten. Bron: officiële statuspagina's (AWS, Azure, GCP, Cloudflare, beurzen). Incidenten kunnen wijzen op bredere verstoringen."
     },
-    "verification": {
-      "title": "Checklist informatieverificatie",
-      "hint": "Gebaseerd op het OSH-framework van Bellingcat",
-      "verdicts": {
-        "verified": "GEVERIFIEERD",
-        "likely": "WAARSCHIJNLIJK AUTHENTIEK",
-        "uncertain": "ONZEKER",
-        "unreliable": "ONBETROUWBAAR"
-      },
-      "notesTitle": "Verificatienotities",
-      "noNotes": "Geen notities toegevoegd",
-      "addNotePlaceholder": "Verificatienotitie toevoegen...",
-      "add": "Toevoegen",
-      "resetChecklist": "Checklist resetten",
-      "checks": {
-        "recency": "Recente tijdstempel bevestigd",
-        "geolocation": "Locatie geverifieerd",
-        "source": "Primaire bron geïdentificeerd",
-        "crossref": "Vergeleken met andere bronnen",
-        "noAi": "Geen sporen van AI-generatie",
-        "noRecrop": "Geen hergebruikte/oude beelden",
-        "metadata": "Metadata geverifieerd",
-        "context": "Context vastgesteld"
-      }
-    },
     "liveNews": {
       "audioUnavailable": "Audio niet beschikbaar",
       "notLive": "{{name}} is momenteel niet live",
@@ -1812,32 +1701,14 @@
       "viewPanel": "Gerelateerd paneel bekijken"
     },
     "giving": {
-      "activityIndex": "Activiteitsindex",
-      "cafIndex": "CAF-index",
       "candidGrants": "Candid-subsidies",
-      "category": "Categorie",
-      "cryptoDaily": "Crypto dagelijks",
-      "dailyInflow": "24u instroom",
-      "dailyVol": "Dagelijks vol.",
-      "dataLag": "Gegevensvertraging",
-      "estDailyFlow": "Gesch. dagelijkse stroom",
-      "freshness": "Gegevens",
-      "infoTooltip": "<strong>Mondiale donatieactiviteitsindex</strong> Samengestelde index die persoonlijke donaties volgt via crowdfundingplatforms en crypto-wallets.<ul><li><strong>Platforms</strong>: steekproef van GoFundMe-, GlobalGiving-, JustGiving-campagnes</li><li><strong>Crypto</strong>: on-chain instroom naar liefdadigheidwallets (Endaoment, Giving Block)</li><li><strong>Institutioneel</strong>: OESO-ODA, CAF World Giving Index, Candid-subsidies</li></ul>Index is richtinggevend (geen exacte bedragen). Combineert live steekproeven met gepubliceerde jaarverslagen.",
       "oecdOda": "Organisatie voor Economische Samenwerking en Ontwikkeling officiële ontwikkelingshulp",
-      "ofTotal": "% van totaal",
       "platform": "Platform",
-      "share": "Aandeel",
       "tabs": {
         "categories": "Categorieën",
-        "crypto": "Crypto",
         "institutional": "Institutioneel",
         "platforms": "Platforms"
       },
-      "topReceivers": "Topontvangers",
-      "trend": "Trend",
-      "trending": "TREND",
-      "velocity": "Snelheid",
-      "wallets": "Wallets",
       "benchmarkTitle": "Wereldwijde schenkingsbenchmarks",
       "benchmarkInfoTooltip": "<strong>Wereldwijde schenkingsbenchmarks</strong> Gepubliceerde platform- en institutionele claims met bronperioden en verificatiestatus. Geannualiseerde cijfers zijn schattingen, geen live-activiteit.",
       "status": {
@@ -1898,7 +1769,20 @@
       "productionProLocked": "Upgrade naar PRO voor aandelen mijn- en raffinaderijen per land met concentratie (producentenconcentratie-index) per fase.",
       "partialTransitCoverage": "{{names}} transitgegevens niet beschikbaar",
       "oilPipelinesUnavailable": "Oliepijplijngegevens niet beschikbaar",
-      "gasPipelinesUnavailable": "Gaspijplijngegevens niet beschikbaar"
+      "gasPipelinesUnavailable": "Gaspijplijngegevens niet beschikbaar",
+      "factWarning": "Waarschuwing",
+      "factTraffic": "Verkeer vs normaal",
+      "factCoverage": "Bruikbare dekking",
+      "warningsUnavailable": "Waarschuwingen niet beschikbaar",
+      "transitCountUnavailable": "Aantal passages niet beschikbaar",
+      "coverageTimeUnavailable": "Dekkingstijd niet beschikbaar",
+      "partialCoverage": "gedeeltelijke dekking",
+      "avg7dVsBaseline": "7d gem. {{avg}}/dag vs basislijn {{baseline}}/dag",
+      "baselinePerDay": "basislijn {{baseline}}/dag",
+      "flowVsNormal": "~{{current}} mb/d ({{pct}}% van {{baseline}} mb/d normaal)",
+      "coverageTransits": "passages {{date}}",
+      "coverageFlow": "stroom {{date}}",
+      "coverageStatus": "status {{date}}"
     },
     "positiveNewsFeed": {
       "noStories": "Nog geen verhalen in deze categorie"
@@ -2011,7 +1895,6 @@
       "noCarrierData": "Nog geen vervoerdergegevens.",
       "noTrackingData": "Geen vliegtuigvolgingsgegevens.",
       "noNews": "Geen luchtvaartnieuws.",
-      "enterRoute": "Voer route in en zoek naar prijzen.",
       "searchFlights": "Vluchten zoeken",
       "bestDates": "Beste data",
       "enterRouteAndDate": "Voer een route en datum in om te zoeken",
@@ -2201,7 +2084,6 @@
     },
     "energyComplex": {
       "noData": "Energiegegevens tijdelijk niet beschikbaar - wordt opnieuw geprobeerd",
-      "liveTape": "Live koersen",
       "liveTapeSource": "Marktkoersen",
       "infoTooltip": "<strong>Energy Complex</strong> Fysieke en verhandelbare energiesignalen op één plaats:<ul><li><strong>Statistieken US Energy Information Administration</strong>: WTI, Brent, Amerikaanse productie en voorraden</li><li><strong>Live tape</strong>: Verhandelbare energieprijzen zoals ruwe olie en aardgas</li><li><strong>Doel</strong>: Fysieke energiespanning scheiden van bredere macro- en commoditypanels</li></ul>",
       "marketTape": "Marktkoersen",
@@ -2359,6 +2241,7 @@
       "infoTooltip": "<strong>Sector Heatmap</strong> S&P 500 sectorprestatie in één oogopslag. Kleurintensiteit weerspiegelt de omvang van dagelijkse verandering. Groen = winsten, Rood = verlies."
     },
     "fuelPrices": {
+      "unit": "US$/l",
       "infoTooltip": "<strong>Fuel Prices</strong> Tankstation-verkoopprijzen voor benzine en diesel in meer dan 30 landen, genormaliseerd naar USD/liter. Prijzen zijn afkomstig van officiële overheidsgegevens en worden wekelijks bijgewerkt. Goedkoopste en duurste landen zijn gemarkeerd. Wijziging week-over-week wordt getoond wanneer gegevens uit de vorige week beschikbaar zijn.",
       "countries": "landen",
       "observedStale": "{{date}}, {{days}} dagen oud",
@@ -2418,7 +2301,7 @@
       "tagline": "plus WM Analyst, waarschuwingsregels en MCP voor Claude",
       "cta": "Upgrade naar Pro →",
       "dismiss": "Verwijderen",
-      "promoBadge": "Black Friday",
+      "promoBadge": "Black Friday verlengd",
       "promoHeadline": "{{savings}}% korting op Pro voor je eerste jaar",
       "promoTagline": "{{perMonth}} per maand in plaats van {{monthly}}, jaarlijks gefactureerd. Opzeggen op elk moment. Eindigt {{date}}.",
       "promoHeadlineYearlyOnly": "{{percent}}% korting op Pro Jaarlijks voor je eerste jaar",
@@ -3178,7 +3061,12 @@
       "gateDescription": "Landenberichtgeving is onderdeel van Pro. Zie hoe media uit elk land over elk land berichtten, en waar geen berichtgeving vandaan kwam.",
       "noOutletFromRegion": "Geen enkel medium uit {{region}} berichtte in deze periode over {{country}}.",
       "intlOrganisations": "Internationale organisaties",
-      "checkingPlan": "Je abonnement wordt gecontroleerd…"
+      "checkingPlan": "Je abonnement wordt gecontroleerd…",
+      "storyMethodSharedWording": "'Dezelfde formulering' toont vijf of meer woorden achter elkaar die koppen van verschillende nieuwsredacties delen. Het is agentuurkopij als Reuters, AP of AFP de woorden ook gebruikten, of een kop één van hen als bron vermeldt. Een match toont dat de woorden gelijk zijn, niet waarom.",
+      "sameWording": "Dezelfde formulering",
+      "sameWordingWire": "Agentuurkopij, media: {{count}}",
+      "sameWordingUnrelated": "Niet-gerelateerde media: {{count}}",
+      "audienceDiaspora": "Diasporapubliek"
     },
     "widgetBuilder": {
       "loadFailed": "De Widgetbouwer kon niet worden geopend. Laad de pagina opnieuw en probeer het nog eens."
@@ -3442,7 +3330,6 @@
     "fatalities": "DODELIJKE SLACHTOFFERS",
     "actors": "ACTOREN",
     "near": "Nabij",
-    "moreEvents": "meer gebeurtenissen",
     "monitoring": "Toezicht",
     "viewUSGS": "Bekijk op USGS",
     "viewNRCan": "Bekijk op Earthquakes Canada",
@@ -4194,6 +4081,20 @@
       "high": "Hoge activiteit",
       "elevated": "Verhoogde activiteit",
       "recent": "Recente meldingen"
+    },
+    "aiLab": {
+      "types": {
+        "corporate": "BEDRIJF",
+        "academic": "ACADEMISCH",
+        "government": "OVERHEID",
+        "nonprofit": "NON-PROFIT",
+        "industry": "INDUSTRIE",
+        "researchInstitute": "ONDERZOEKSINSTITUUT"
+      },
+      "founded": "OPGERICHT",
+      "parent": "MOEDERORGANISATIE",
+      "focusAreas": "ONDERZOEKSGEBIEDEN",
+      "labsCount": "{{count}} LABORATORIA"
     }
   },
   "signals": {
@@ -4282,8 +4183,6 @@
     "indexFell": "Instabiliteitsindex daalde van {{from}} naar {{to}} ({{change}}). Oorzaak: {{driver}}",
     "geoAlert": "Geografisch alarm: {{location}}",
     "cascadeAlert": "Infrastructuur-cascadealarm",
-    "infraAlert": "Infrastructuuralarm: {{name}}",
-    "countriesAffected": "{{count}} landen getroffen, hoogste impact: {{impact}}",
     "alert": "Alarm: {{location}}",
     "multipleRegions": "Meerdere regio's",
     "trending": "\"{{term}}\" trending - {{count}} vermeldingen in {{hours}}u",
@@ -4358,7 +4257,6 @@
     "exportCsv": "CSV exporteren",
     "exportJson": "JSON exporteren",
     "exportData": "Gegevens exporteren",
-    "exportImage": "Afbeelding exporteren",
     "exportPdf": "PDF exporteren",
     "unrest": "Onrust",
     "conflict": "Conflict",
@@ -4707,7 +4605,6 @@
       "help": "Vastgevroren v1-bewijsscores voor voedsel, energie, demografie, technologie en defensie. Breid een rij uit om invoer, bronherkomst en redenen voor ontbrekende gegevens te inspecteren.",
       "loading": "Vijffactoren-scorekaart wordt geladen…",
       "unavailable": "Vijffactoren-scorekaart niet beschikbaar.",
-      "proLocked": "Upgrade naar PRO voor de vijffactoren-resiliëntiescorekaart",
       "insufficient": "Onvoldoende gegevens",
       "notAvailable": "Niet beschikbaar",
       "noEvidence": "Er is geen bewijs beschikbaar voor deze pijler.",
@@ -4804,9 +4701,6 @@
   },
   "preferences": {
     "display": "Weergave",
-    "intelligence": "Intelligentie",
-    "media": "Media",
-    "panels": "Panelen",
     "dataAndCommunity": "Data & community",
     "theme": "Thema",
     "themeDesc": "Automatisch volgt systeemvoorkeur.",
@@ -4864,7 +4758,9 @@
         "lapsed": "Het Pro-abonnement van het account is niet actief.",
         "unavailable": "Kon World Monitor niet bereiken om deze sleutel te controleren. Probeer het later opnieuw."
       }
-    }
+    },
+    "productAnalytics": "Productanalytics",
+    "productAnalyticsDesc": "Registreer paginaweergaven en functigebruik zodat we kunnen zien wat werkt. Als je bent ingelogd, bevatten gebeurtenissen je account-ID en plan. Zet dit uit om alle productanalytics te stoppen; een ingelogd account behoudt de keuze op elk apparaat."
   },
   "contextMenu": {
     "openCountryBrief": "Landenoverzicht openen",
@@ -4956,8 +4852,6 @@
     "features": {
       "orefSirens1": "Waarschuwingen voor Israëlische raketaanvallen in realtime",
       "orefSirens2": "Sirènezone-mapping met dreiging classificatie",
-      "telegramIntel1": "Samengestelde open-source intelligence Telegram-kanalen",
-      "telegramIntel2": "Updates over conflicten en geopolitieke situaties vrijwel in realtime",
       "xIntel1": "Curated public news accounts on X",
       "xIntel2": "API-fresh posts with official permalinks"
     }
@@ -5350,6 +5244,22 @@
           "2": "Data Freshness",
           "3": "Inlichtingenoverzicht"
         }
+      },
+      "fires": {
+        "category": "Natuurverschijnselen",
+        "purpose": "Toont actieve satelliet-warmteanomalieën en branddetecties om grote branden, industriële fakkels en branden nabij conflicten te signaleren.",
+        "source": "NASA FIRMS satelliet-warmtedetecties gecombineerd met Canadese CWFIS- en BC-natuurbrandfeeds via de seed-fire-detections-service.",
+        "freshness": "Elke 10 minuten bijgewerkt vanuit NASA FIRMS en brandweerinstanties; afzonderlijke satellietpassages lopen minuten tot enkele uren achter.",
+        "confidence": "Detecties met hoge FRP zijn betrouwbare warmtesignalen, maar satellieten onderscheiden zonder lokale context geen natuurbrand van landbouwverbranding of industriële fakkel.",
+        "limitations": {
+          "0": "De kaart beperkt weergegeven detecties tot 500 per vernieuwing; bij beperking toont de laagrij getoond/totaal.",
+          "1": "Dichte bewolking, rook of tijd tussen satellietpassages kunnen actieve branden vertragen of verbergen."
+        },
+        "related": {
+          "0": "Natuurlijke gebeurtenissen",
+          "1": "Weerwaarschuwingen",
+          "2": "Klimaatafwijkingen"
+        }
       }
     },
     "fallback": {
@@ -5636,7 +5546,8 @@
       "agoHours": "{{count}} u geleden",
       "agoDays": "{{count}} d geleden",
       "clear": "Helder",
-      "clouded": "Bewolking {{pct}}%",
+      "cloudAtPoint": "Bewolking op punt",
+      "sceneCloud": "Scène voor {{pct}}% bewolkt",
       "tabImage": "Scène",
       "tabChange": "Vergelijken",
       "metaAcquired": "Opgenomen",
@@ -5646,7 +5557,9 @@
       "metaScene": "Bewolking van de scène",
       "metaSun": "Zonhoogte",
       "showCloudy": "Bewolkte datums opnemen ({{count}})",
-      "eventMark": "Gebeurtenis {{date}}"
+      "eventMark": "Gebeurtenis {{date}}",
+      "reportAnchor": "Verankerd op eerste melding · {{date}}",
+      "reportMark": "Eerste melding {{date}}"
     },
     "timelapse": {},
     "passDetail": {
@@ -5780,7 +5693,7 @@
       "change": "Locatie wijzigen",
       "showUtc": "UTC",
       "showLocal": "Lokale tijd",
-      "alert": "Waarschuwen vóór elke open passage boven het punt, en bij elk nieuw wolkenvrij beeld.",
+      "alert": "Waarschuwen bij opnamevensters en bevestigde veranderingen.",
       "alertCta": "Waarschuwing instellen · Pro",
       "height": {
         "collapsed": "Paneel samengevouwen. Uitvouwen naar halve hoogte",
@@ -5868,7 +5781,7 @@
       "clouded": "Bewolking op punt · {{pct}}%",
       "cloudShadow": "Schaduw op punt",
       "spotNotChecked": "Puntbewolking onbekend",
-      "sceneCloud": "Scène {{pct}}% bewolkt · punt onbekend",
+      "sceneCloud": "Scène voor {{pct}}% bewolkt · punt onbekend",
       "radar": "Radar · niet beïnvloed door bewolking"
     },
     "tile": {
@@ -5886,17 +5799,29 @@
       "latest": "Nieuwste beeld",
       "nextPass": "Volgende overkomst",
       "noImage": "Geen recent beeld gevonden",
+      "noGeostationary": "Geen geostationair beeld rond deze waarschuwing",
       "noPass": "Geen overkomst binnen 72 uur",
       "openEvidence": "Bewijs openen",
       "compareEvent": "Voor / na",
       "compareEventLocked": "Voor / na · Pro",
+      "compareReport": "Beelden rond de meldingsdatum",
+      "compareReportLocked": "Beelden rond de meldingsdatum · Pro",
       "compareSearching": "Opnamen voor en na {{date}} zoeken…",
       "compareNoAfter": "Nog geen heldere opname sinds {{date}}.",
+      "predatesEvent": "Opgenomen vóór het begin van deze gebeurtenis op {{date}}",
       "compareNoAfterWindow": "Geen heldere opname in de {{days}} dagen na {{date}}.",
       "compareNoBefore": "Geen heldere opname vóór {{date}} in de archiefperiode.",
       "compareFailed": "Zoeken in het archief mislukt. Probeer opnieuw.",
       "imageAlt": "Satellietbeeld van {{source}}",
       "unavailable": "Satellietbeelden konden niet worden geladen.",
+      "evidenceWildfires": "Optische en radar-brandomvang",
+      "evidenceFloods": "Radar-wateromvang (ziet door bewolking)",
+      "evidenceFloodsOptical": "Optische wateromvang (radar niet beschikbaar)",
+      "evidenceStorms": "Geostationair weerbeeld rond het waarschuwingstijdstip",
+      "evidenceVolcanoes": "Optische as-, lava- en brandomvang",
+      "evidenceVolcanoesRadar": "Radar-oppervlakteverandering (optisch bedekt)",
+      "evidenceLandslides": "Optische oppervlakteverandering",
+      "evidenceLandslidesRadar": "Radar-hellingverandering (optisch bedekt)",
       "fire": {
         "title": "Satellietbranddetectie",
         "detected": "Gedetecteerd",
@@ -5917,7 +5842,9 @@
         "mosaicNoLayer": "Er is geen dagelijks mozaïek beschikbaar voor deze satelliet.",
         "mosaicUnavailable": "Het dagelijks mozaïek is niet geladen.",
         "mosaicAlt": "Dagelijks NASA GIBS-mozaïek ({{source}}) voor {{date}}"
-      }
+      },
+      "startTerminal": "Startterminal",
+      "endTerminal": "Eindterminal"
     },
     "site": {
       "heading": "Gemonitorde locatie",
@@ -6115,7 +6042,6 @@
           "confirmTurnOff": "Aanmelden via Claude uitzetten? Leden die zich al hebben aangemeld, behouden maximaal een uur toegang.",
           "errors": {
             "invalid": "Voer een URL van een Claude-uitgever in met de indeling https://identity.anthropic.com/issuers/<issuer-id>.",
-            "inUse": "Een ander World Monitor-account vertrouwt deze uitgever al. Neem contact op met ondersteuning.",
             "limit": "Dit account vertrouwt al het maximum van 10 uitgevers. Verwijder er eerst een.",
             "failed": "Kon aanmelden via Claude niet bijwerken. Probeer het opnieuw.",
             "loadFailed": "Kon de instellingen voor aanmelden via Claude niet laden."
@@ -6150,7 +6076,16 @@
         "failedBody": "We konden de overstap niet bevestigen. Controleer uw plan in de factureringsportal voordat u het opnieuw probeert, of e-mail support@worldmonitor.app.",
         "accountChangedTitle": "Account gewijzigd",
         "accountChangedBody": "U bent na deze offerte van account gewisseld. Start de overstap opnieuw vanuit het account dat u naar Pro Jaarlijks wilt overzetten.",
-        "unavailable": "We kunnen de prijs van de overstap nu niet berekenen. Probeer het over een paar minuten opnieuw, of e-mail support@worldmonitor.app."
+        "unavailable": "We kunnen de prijs van de overstap nu niet berekenen. Probeer het over een paar minuten opnieuw, of e-mail support@worldmonitor.app.",
+        "declinedTitle": "Betaling geweigerd",
+        "declinedBody": "Uw betaling is geweigerd en uw plan is niet gewijzigd. Werk uw betalingsmethode bij in de factureringsportal en probeer het opnieuw."
+      },
+      "dataExport": {
+        "heading": "Jouw gegevens",
+        "desc": "Download een JSON-kopie van de gegevens die dit account opslaat: profiel, voorkeuren, waarschuwingen, sleutels (zonder geheimen), factureringsgegevens en e-mailgeschiedenis.",
+        "button": "Mijn gegevens downloaden",
+        "preparing": "Download voorbereiden…",
+        "failed": "Download mislukt. Probeer opnieuw of neem contact op met ondersteuning vanaf je accounte-mailadres."
       }
     },
     "keywords": {

@@ -231,6 +231,17 @@ export const MARKETING_IGNORE_ERRORS: RegExp[] = [
   // `tests/pro-sentry-filter-policy.test.mts` pins that no first-party source
   // on this surface touches `ethereum.selectedAddress`.
   /evaluating 'window\.ethereum\.selectedAddress = undefined'/,
+  // WebKit also reports a missing wallet shim when the injected script calls
+  // `window.ethereum.emit`. The dashboard's existing rule covers this expression.
+  /\(evaluating 'window\.ethereum\.emit'\)$/,
+  // Brave iOS is built on Firefox iOS, which injects reader-mode and helper
+  // scripts under `window.__firefox__`. Both observed WebKit shapes land on
+  // document line 1 (WORLDMONITOR-16Z regression and WORLDMONITOR-1K0). The
+  // dashboard drops `/__firefox__/`; this marketing rule keys on both WebKit
+  // phrasings so a first-party message mentioning the word still reports, and
+  // `tests/pro-sentry-filter-policy.test.mts` pins the surface as
+  // `__firefox__`-free.
+  /\(evaluating 'window\.__firefox__\.[\w$]+(?:\.[\w$]+)*'\)$|^(?:ReferenceError: )?Can't find variable: __firefox__$/,
   // Meta's in-app browser (Instagram / Facebook on iOS) injects a script that
   // reads `window._META.<flag>` before its own `_META` namespace exists.
   // WORLDMONITOR-1G0 is the shape: Instagram / iOS on `/`, a TypeError whose
@@ -471,21 +482,23 @@ export const MARKETING_IGNORE_ERRORS: RegExp[] = [
   // ever match Clerk. A user's flaky connection to Clerk is not actionable here;
   // Clerk's UI already tells them to retry.
   /^(?:Error: )?ClerkJS: Network error\b/,
-  // The Clerk UMD scripts (clerk.browser.js, ui.browser.js) were blocked or
-  // failed to fetch from the Clerk Frontend API: ad blocker, proxy, offline.
-  // `injectScript` in services/clerk.ts mints this message from the first-party
-  // bundle, so neither the module-load rule nor the network rule in
-  // `marketingBeforeSend` can catch it. The dashboard ignores the same message
-  // (src/bootstrap/sentry-init.ts). Anchored to Clerk's `/npm/@clerk/` script
-  // path so the loader's misconfiguration errors (bad publishable key, missing
-  // globals after load) still report. The only producer is pinned by
-  // tests/pro-sentry-filter-policy.test.mts.
-  /^(?:Error: )?\[clerk\] failed to load https:\/\/[^\s]+\/npm\/@clerk\//,
   // Android WebView autofill injects `xbrowser` and `swbrowser`, then reads
   // them before the host defines them.
   /^ReferenceError: xbrowser is not defined$/,
   /^ReferenceError: swbrowser is not defined$/,
 ];
+
+/**
+ * The Clerk UMD scripts (clerk.browser.js, ui.browser.js) were blocked,
+ * failed to fetch, or timed out from the Clerk Frontend API: ad blocker,
+ * proxy, offline, or stalled CDN. Anchored to Clerk's `/npm/@clerk/` script
+ * path so loader misconfiguration errors (bad publishable key, missing globals
+ * after load) still report. Checked in `marketingBeforeSend` behind
+ * `event.tags?.kind === undefined` so passive loads (`load-clerk-for-nav`)
+ * stay suppressed while interactive Sign In / Checkout clicks stamped with
+ * `kind: 'auth_surface_failed'` survive.
+ */
+const CLERK_UMD_LOAD_NOISE = /^(?:(?:Error|TimeoutError): )?\[clerk\] (?:failed to load|timed out loading) https:\/\/[^\s]+\/npm\/@clerk\//;
 
 /** Sentry's own hashed SDK chunk — infrastructure, never evidence of our code. */
 const SENTRY_CHUNK_FRAME = /\/assets\/sentry-[A-Za-z0-9_-]+\.js/;
@@ -673,6 +686,14 @@ export function marketingBeforeSend<T extends PolicyEvent>(event: T): T | null {
     event.tags?.kind === undefined
     && (exceptionType === 'TypeError' || msg.startsWith('TypeError: '))
     && MARKETING_NETWORK_NOISE.test(msg.replace(/^TypeError: /, ''))
+  ) return null;
+
+  // Clerk UMD script load failure, relocated verbatim from `MARKETING_IGNORE_ERRORS`
+  // so unowned/passive loads stay suppressed while interactive Sign In / Checkout
+  // clicks claimed with `tags.kind` (`auth_surface_failed`) survive.
+  if (
+    event.tags?.kind === undefined
+    && CLERK_UMD_LOAD_NOISE.test(msg)
   ) return null;
 
   const frames = exceptionValues[0]?.stacktrace?.frames ?? [];

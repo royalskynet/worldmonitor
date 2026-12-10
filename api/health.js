@@ -420,6 +420,7 @@ const STANDALONE_KEYS = {
   // ICESat-2 strategic reservoir levels (scripts/seed-reservoir-levels.mjs). Served by
   // /api/climate/v1/list-reservoir-levels with no dashboard consumer yet.
   reservoirLevels: 'climate:reservoir-levels:v1',
+  nationalDebtTreasury: 'economic:national-debt-treasury:v1',
   // Imaging-satellite orbit elements and their daily ring (scripts/seed-orbital-catalog.mjs).
   // No dashboard consumer yet; the orbital lookup reads it through its own RPC.
   orbitalCatalog: 'orbital:catalog:v1',
@@ -575,6 +576,10 @@ const STANDALONE_KEYS = {
   // temporal-anomaly rebuilds instead of the 2-5 MB canonical payload. Same
   // single-payload shape as militaryCii; health checks existence + freshness.
   wildfiresSummary:      'wildfire:fires-summary:v1',
+  // Derived by both UCDP writers (ais-relay.cjs, seed-ucdp-events.mjs) from
+  // the window's `classificationDays` (#12132): per-country monthly events and UCDP best-estimate deaths so
+  // WM Analyst can answer country totals without reading the ~1.5 MB key.
+  ucdpCountryMonths:     'conflict:ucdp-country-months:v1',
   globalTendersSam:             'economic:global-tenders:v1:source:sam',
   globalTendersTed:             'economic:global-tenders:v1:source:ted',
   globalTendersContractsFinder: 'economic:global-tenders:v1:source:contracts-finder',
@@ -753,7 +758,7 @@ const STANDALONE_KEYS = {
   // Atomic country evidence + derived five-factor results (#6441). The public
   // API and MCP service read this key only; no request-time source fan-out.
   scorecardFiveFactor:       'scorecard:five-factor:v1',
-  resilienceRanking:        'resilience:ranking:v29',
+  resilienceRanking:        'resilience:ranking:v30',
   productCatalog:           'product-catalog:v3',
   energySpineCountries:     'energy:spine:v1:_countries',
   energyExposure:           'energy:exposure:v1:index',
@@ -800,7 +805,7 @@ const STANDALONE_KEYS = {
   regionalEnergyNosbih:  'energy:regional:nosbih:v1',
   regionalEnergyMepso:   'energy:regional:mepso:v1',
   regionalEnergyOsinergmin: 'energy:regional:osinergmin:v1',
-  resilienceIntervals:      'resilience:intervals:v12:US',
+  resilienceIntervals:      'resilience:intervals:v13:US',
   sprPolicies:              'energy:spr-policies:v1',
   pipelinesGas:             'energy:pipelines:gas:v1',
   pipelinesOil:             'energy:pipelines:oil:v1',
@@ -872,7 +877,8 @@ const STANDALONE_KEYS = {
   intelligenceFindings:          'correlation:findings:v1',
   forecastBets:                  'forecast:bets:history:v1',
   forecastFunnel:                'forecast:funnel:health:v1',
-  researchArxivHnTrending:       'research:arxiv:v1:cs.AI::50',
+  // The seeder advances this only after publishing the successful arXiv categories.
+  researchArxivHnTrending:       'seed-meta:research:arxiv-hn-trending',
   techEventsSeeder:              'research:tech-events:v1',
   // #5736 — historical-intelligence ingest health, one record per collector.
   // These are NOT the collectors' canonical keys: scripts/_seed-history.mjs
@@ -912,6 +918,24 @@ const STANDALONE_KEYS = {
 };
 
 const FIVE_FACTOR_SCORECARD_READ_MODEL_KEY = 'scorecard:five-factor:v1:read-model';
+
+// Source keys written by scripts/seed-sanctions-pressure.mjs: OFAC and SEMA feed
+// pressure; the CSL and US restricted-party lists feed screening and changes.
+const SANCTIONS_PRESSURE_SOURCES = ['SDN', 'CONSOLIDATED', 'sema-ca'];
+const SANCTIONS_ALL_SOURCES = [
+  ...SANCTIONS_PRESSURE_SOURCES,
+  'CSL-EL', 'CSL-DPL', 'CSL-UVL', 'CSL-MEU', 'CSL-DTC', 'CSL-ACN',
+  'US-1260H', 'US-889', 'US-FCC', 'US-UFLPA',
+];
+// The seeder serves a missed source's last-good rows through its retention
+// window, so one miss is held for a run and a second consecutive miss warns.
+// 420 min is the 6h cron plus run time: a held miss with no next run also warns.
+const SANCTIONS_SOURCE_FAILURE = {
+  warnAfterConsecutive: 2,
+  maxPendingMin: 420,
+  minRemainingRetentionMin: 0,
+  successAtField: 'lastSourceSuccessAt',
+};
 
 const SEED_META = {
   investigationsIndex: {
@@ -1091,14 +1115,16 @@ const SEED_META = {
         successAtField: 'lastSourceSuccessAt',
         failureCodePattern: /^NHC_(POINT_REQUEST_FAILED|POINT_RESPONSE_INVALID)$/,
       },
-      // WORLDMONITOR-1AG: a single GDACS type or EONET miss whose validated
-      // records are retained (9h / 18h) is pending, not an incident; the second
-      // consecutive miss alarms. Requires a per-source failure clock on every
-      // failed source, so an unretained source, an NHC failure in the same run,
-      // or every source failing at once alarms on the first miss.
+      // WORLDMONITOR-1AG: a GDACS type or EONET miss whose validated records are
+      // retained (9h / 18h) is pending until 4 consecutive misses (~2h), 6h of
+      // remaining retention, or the 150-min pending window (3 misses + 1 deploy-
+      // killed run + jitter). Requires a per-source failure clock on every failed
+      // source, so an unretained source, an NHC failure in the same run, or every
+      // source failing at once alarms on the first miss.
       {
-        warnAfterConsecutive: 2,
-        maxPendingMin: 60, // the next */30 run settles a single miss, as for NHC above
+        warnAfterConsecutive: 4,
+        maxPendingMin: 150,
+        minRemainingRetentionMin: 360,
         successAtField: 'lastSourceSuccessAt',
         sources: ['gdacs:EQ', 'gdacs:TC', 'gdacs:FL', 'gdacs:VO', 'gdacs:DR', 'gdacs:WF', 'eonet'],
         failureCodePattern: /^(GDACS_TYPE_COVERAGE_INCOMPLETE|EONET_SOURCE_FAILED)$/,
@@ -1362,6 +1388,17 @@ const SEED_META = {
   iranEvents:       { key: 'seed-meta:conflict:iran-events',      maxStaleMin: 45 }, // ais-relay Middle East strike loop (Telegram + GDELT) every 10min; 45 = 4 missed ticks. The relay withholds seed-meta when the Telegram poll is stale or the classifier fails, so either outage turns STALE_SEED rather than reading a frozen feed as fresh.
   ucdpEvents:       { key: 'seed-meta:conflict:ucdp-events',      maxStaleMin: 420 },
   ucdpEventsBootstrap: { key: 'seed-meta:conflict:ucdp-events-bootstrap', maxStaleMin: 420 }, // Same cron. Monitored separately because the bootstrap tier now hydrates from the compact projection, and a transform/write failure there must not hide behind a healthy canonical key (#5300).
+  ucdpCountryMonths: {
+    key: 'seed-meta:conflict:ucdp-country-months',
+    maxStaleMin: 420,
+    activationKey: 'seed-activated:conflict:ucdp-country-months',
+    cutover: {
+      mode: 'activation-marker',
+      fromKey: null,
+      issue: 12132,
+      activationKey: 'seed-activated:conflict:ucdp-country-months',
+    },
+  },
   acledIntel:       { key: 'seed-meta:conflict:acled-intel',      maxStaleMin: 38 }, // conflict:acled:v1:all:0:0, now ACLED-or-GDELT fallback for the forecast EMA input (#5099).
   militaryFlights:  { key: 'seed-meta:military:flights',           maxStaleMin: 30 }, // cron ~10min (LIVE_TTL=600s); 30min = 3x interval,
   // These are late-stage outputs of the same ~10min seeder. Keep their
@@ -1433,6 +1470,7 @@ const SEED_META = {
   imdCycloneMarine: {
     key: 'seed-meta:weather:imd-cyclone-marine',
     maxStaleMin: 45, // 3× the live */15 Railway cron
+    sourceFailure: { warnAfterConsecutive: 2, failureCodePattern: /^IMD_PRODUCT_PARTIAL$/ },
     activationKey: 'seed-activated:weather:imd-cyclone-marine:v2',
     cutover: {
       mode: 'activation-marker',
@@ -1529,8 +1567,18 @@ const SEED_META = {
   // age stays governed separately by the adapter's maxContentAgeMin, so this
   // bound is about the seeder running, not about upstream refreshing. GTA
   // Update is intentionally absent: its writer is disabled pending the rights gate.
-  tpsMci:           { key: 'seed-meta:safety:tps-mci',             maxStaleMin: 1080, cutover: { mode: 'expiring-ack', fromKey: null, issue: 7035, status: 'EMPTY' } },
-  tpsCallsAttended: { key: 'seed-meta:safety:tps-calls-attended',  maxStaleMin: 1080, cutover: { mode: 'expiring-ack', fromKey: null, issue: 7036, status: 'EMPTY' } },
+  tpsMci:           {
+    key: 'seed-meta:safety:tps-mci',
+    maxStaleMin: 1080,
+    sourceFailure: { warnAfterConsecutive: 2, failureCodePattern: /^TPS_SOURCE_FAILED$/ },
+    cutover: { mode: 'expiring-ack', fromKey: null, issue: 7035, status: 'EMPTY' },
+  },
+  tpsCallsAttended: {
+    key: 'seed-meta:safety:tps-calls-attended',
+    maxStaleMin: 1080,
+    sourceFailure: { warnAfterConsecutive: 2, failureCodePattern: /^TPS_SOURCE_FAILED$/ },
+    cutover: { mode: 'expiring-ack', fromKey: null, issue: 7036, status: 'EMPTY' },
+  },
   torontoTfs: {
     key: 'seed-meta:safety:toronto-tfs',
     maxStaleMin: 15, // TFS live CAD refreshes every ~5min; 15 = 3× interval
@@ -1671,7 +1719,11 @@ const SEED_META = {
     },
   },
   researchArxivHnTrending: { key: 'seed-meta:research:arxiv-hn-trending', maxStaleMin: 150 },
-  gdeltIntel:       { key: 'seed-meta:intelligence:gdelt-intel',   maxStaleMin: 45 }, // 15min bulk materializer; 45min = 3× cadence and expires before the 24h canonical key.
+  gdeltIntel:       {
+    key: 'seed-meta:intelligence:gdelt-intel',
+    maxStaleMin: 45, // 15min bulk materializer; 45min = 3× cadence and expires before the 24h canonical key.
+    sourceFailure: { warnAfterConsecutive: 2, failureCodePattern: /^GDELT_BULK_(OUTPUTS_INCOMPLETE|CURSOR_WRITE_FAILED)$/ },
+  },
   gdeltDyadTension: {
     key: 'seed-meta:gdelt:bulk:dyad-tension', maxStaleMin: 45,
     activationKey: 'seed-activated:gdelt:bulk:dyad-tension',
@@ -1738,7 +1790,11 @@ const SEED_META = {
   },
   telegramFeed:     { key: 'seed-meta:intelligence:telegram-feed:v1', maxStaleMin: 10 }, // 60s poll interval; 10min grace catches poll failures before they go stale in the panel
   xFeed:            { key: 'seed-meta:intelligence:x-feed:v1', maxStaleMin: 45 }, // Fixed 15min List slots; 45min = 3 missed slots. Freshness advances only after an accepted page is published.
-  digestNotifications: { key: 'seed-meta:digest:last-run',          maxStaleMin: 90 }, // Railway digest-notifications cron runs every 30min; 90 = 3x cadence and detects a dead cron before daily digests are missed.
+  // The digest-notifications cron is scheduled every 30 min, but runs take
+  // 20-30 min, so heartbeats land about hourly. 120 = 2x that, so one run a
+  // deploy stops before its send-phase heartbeat does not alarm (#11970),
+  // while a dead cron still alarms long before a daily digest is missed.
+  digestNotifications: { key: 'seed-meta:digest:last-run',          maxStaleMin: 120 },
   readoutDigest: {
     key: 'seed-meta:readout:digest',
     maxStaleMin: 26 * 60, // Daily 02:00 UTC (06:00 GST) digest + 03:30 UTC watchdog; 26h catches a missed UTC day.
@@ -1750,9 +1806,12 @@ const SEED_META = {
       activationKey: 'seed-activated:readout:digest',
     },
   },
-  forecasts:        { key: 'seed-meta:forecast:predictions',       maxStaleMin: 90 },
+  // seed-forecasts runs hourly and every deploy that touches its watched
+  // scripts kills a run in progress, so one killed run leaves ~2 h between good
+  // writes. 150 min absorbs that one miss and still alarms after two.
+  forecasts:        { key: 'seed-meta:forecast:predictions',       maxStaleMin: 150 },
   forecastProbabilityTrail: {
-    key: 'seed-meta:forecast:probability-trail', maxStaleMin: 90,
+    key: 'seed-meta:forecast:probability-trail', maxStaleMin: 150,
     activationKey: 'seed-activated:forecast:probability-trail',
     cutover: { mode: 'activation-marker', fromKey: null, issue: 9353, activationKey: 'seed-activated:forecast:probability-trail' },
   },
@@ -1761,7 +1820,7 @@ const SEED_META = {
     activationKey: 'seed-activated:forecast:archive',
     cutover: { mode: 'activation-marker', fromKey: null, issue: 9353, activationKey: 'seed-activated:forecast:archive' },
   },
-  forecastsBootstrap: { key: 'seed-meta:forecast:predictions-bootstrap', maxStaleMin: 90 }, // Same cron. Monitored separately: the fast tier now hydrates from the dashboard list, and a transform/write failure there must not hide behind a healthy canonical key (#5300).
+  forecastsBootstrap: { key: 'seed-meta:forecast:predictions-bootstrap', maxStaleMin: 150 }, // Same cron and budget as forecasts. Monitored separately: the fast tier now hydrates from the dashboard list, and a transform/write failure there must not hide behind a healthy canonical key (#5300).
   forecastResolutions: { key: 'seed-meta:forecast:resolutions',     maxStaleMin: 2160 }, // daily Bet-2 resolver; 36h catches a missed cron without flapping on normal daily jitter
   forecastScorecard:   { key: 'seed-meta:forecast:scorecard',       maxStaleMin: 2160 }, // scorecard extra key written by seed-forecast-resolutions
   // #7070 shadow calibration map, extra key of seed-forecast-resolutions.
@@ -1894,7 +1953,19 @@ const SEED_META = {
       status: 'EMPTY',
     },
   },
-  securityAdvisories:  { key: 'seed-meta:intelligence:advisories',           maxStaleMin: 120 },
+  securityAdvisories: {
+    key: 'seed-meta:intelligence:advisories',
+    maxStaleMin: 120,
+    sourceFailure: {
+      warnAfterConsecutive: 2,
+      // Hold one miss only while every failed register still has retained rows.
+      maxPendingMin: 180,
+      minRemainingRetentionMin: 0,
+      successAtField: 'lastSourceSuccessAt',
+      sources: ['AU', 'UK', 'US'],
+      failureCodePattern: /^ADVISORY_REGISTER_MISSING_(AU|UK|AU_UK)$/,
+    },
+  },
   secCikMap:           { key: 'seed-meta:intelligence:sec-cik-map',          maxStaleMin: 2880, minRecordCount: 5000 }, // daily bundle section; 2880min = 48h = 2x interval. minRecordCount mirrors MIN_CIK_ENTRIES in scripts/seed-sec-cik-map.mjs.
   sec8kStream:         { key: 'seed-meta:intelligence:sec-8k-stream',        maxStaleMin: 120, minRecordCount: 50 }, // 30min bundle section; 120min = 4x interval. minRecordCount mirrors MIN_STREAM_EVENTS in scripts/seed-sec-8k-stream.mjs — a drained window means Atom-parse decay, not a quiet market.
   customsRevenue:      { key: 'seed-meta:trade:customs-revenue',              maxStaleMin: 1440 },
@@ -1962,17 +2033,38 @@ const SEED_META = {
     },
   },
   blsSeries:           { key: 'seed-meta:economic:bls-series',                maxStaleMin: 2880 }, // daily seed; 2880min = 48h = 2x interval
-  sanctionsPressure:   { key: 'seed-meta:sanctions:pressure',                 maxStaleMin: 720 }, // 6h cron; 12h = 2× interval, before the 18h data TTL
+  sanctionsPressure: { // 6h cron; 12h = 2× interval, before the 18h data TTL
+    key: 'seed-meta:sanctions:pressure', maxStaleMin: 720,
+    sourceFailure: {
+      ...SANCTIONS_SOURCE_FAILURE,
+      sources: SANCTIONS_PRESSURE_SOURCES,
+      failureCodePattern: /^(OFAC|SEMA)_INGEST_FAILED$/,
+    },
+  },
   crossSourceSignals:  { key: 'seed-meta:intelligence:cross-source-signals',  maxStaleMin: 30 }, // 15min cron; 30min = 2x interval
   regionalSnapshots:   { key: 'seed-meta:intelligence:regional-snapshots',    maxStaleMin: 720 }, // 6h cron via seed-bundle-derived-signals; 720min = 12h = 2x interval
   regionalBriefs:      { key: 'seed-meta:intelligence:regional-briefs',      maxStaleMin: 20160 }, // weekly cron; 20160min = 14 days = 2x interval
-  sanctionsEntities:   { key: 'seed-meta:sanctions:entities',                 maxStaleMin: 720 }, // same 6h producer; co-pinned with pressure so both alarm before the 18h TTL
+  sanctionsEntities: { // same 6h producer; co-pinned with pressure so both alarm before the 18h TTL
+    key: 'seed-meta:sanctions:entities', maxStaleMin: 720,
+    sourceFailure: {
+      ...SANCTIONS_SOURCE_FAILURE,
+      sources: SANCTIONS_ALL_SOURCES,
+      failureCodePattern: /^(OFAC|SEMA|CSL|URP)_INGEST_FAILED$/,
+    },
+  },
   sanctionsChanges: {
     key: 'seed-meta:sanctions:changes', maxStaleMin: 720,
+    // No maxPendingMin: a quiet change log has zero records, and a timed hold
+    // requires a positive count. maxStaleMin still bounds a stalled producer.
+    sourceFailure: {
+      warnAfterConsecutive: 2,
+      sources: SANCTIONS_ALL_SOURCES,
+      failureCodePattern: /^SANCTIONS_CHANGES_SOURCE_FAILED$/,
+    },
     activationKey: 'seed-activated:sanctions:changes',
     cutover: { mode: 'activation-marker', fromKey: null, issue: 9352, activationKey: 'seed-activated:sanctions:changes' },
   },
-  radiationWatch:      { key: 'seed-meta:radiation:observations',             maxStaleMin: 30 },
+  radiationWatch:      { key: 'seed-meta:radiation:observations',             maxStaleMin: 45 }, // 3x the 15-min cron: one late tick must not page
   groceryBasket:       { key: 'seed-meta:economic:grocery-basket',            maxStaleMin: 10080 }, // weekly seed; 10080 = 7 days
   bigmac:              { key: 'seed-meta:economic:bigmac',                    maxStaleMin: 10080 }, // weekly seed; 10080 = 7 days
   fuelPrices:          { key: 'seed-meta:economic:fuel-prices',               maxStaleMin: 11520 }, // weekly cron (Tue 06:00 UTC); 8d = one run plus a day of grace, still under the 10d CACHE_TTL. Exactly 7d expired as each run started (WORLDMONITOR-1DG)
@@ -1980,6 +2072,10 @@ const SEED_META = {
   thermalEscalation:   { key: 'seed-meta:thermal:escalation',                 maxStaleMin: 360 }, // cron every 2h; 360 = 3x interval (was 240 = 2x)
   thermalEscalationBootstrap: { key: 'seed-meta:thermal:escalation-bootstrap', maxStaleMin: 360 }, // Same cron as above. Monitored separately because the bootstrap tier now hydrates from the compact projection, and a transform/write failure there must not hide behind a healthy canonical key (#5300).
   nationalDebt:        { key: 'seed-meta:economic:national-debt',              maxStaleMin: 86400 }, // monthly seed (seed-bundle-macro intervalMs: 30 * DAY); 60d = 2x interval absorbs one missed run. Prior 10080 (7d) was narrower than the cron interval so every cron past day 7 alarmed STALE_SEED.
+  // Daily US Treasury re-anchor of economic:national-debt:v1, first at 10:00 UTC and second at 08:00/09:00; 48h alarms after one
+  // fully missed day. New probe: ROLLOUT_PENDING for up to a day after deploy, until the first run writes its activation marker.
+  nationalDebtTreasury: { key: 'seed-meta:economic:national-debt-treasury', maxStaleMin: 2880, firstPublicationMaxWaitMin: 1440, activationKey: 'seed-activated:economic:national-debt-treasury',
+    cutover: { mode: 'activation-marker', fromKey: null, issue: 11891, activationKey: 'seed-activated:economic:national-debt-treasury' } },
   // recordCount is the number of reporter/World pairs actually published, so a
   // shortfall reads as COVERAGE_PARTIAL (warn) while a dead seeder still reads
   // as STALE_SEED — which is the distinction #6309 needs: "WTO never had this
@@ -2005,8 +2101,8 @@ const SEED_META = {
   tradeFlows:          { key: 'seed-meta:trade:flows',                        maxStaleMin: 1140, legacyMaxStaleMin: 420, minRecordCount: 200, dominantFailureMode: true },
   // Same meta-only shape as tradeFlows above (#6316 moved tariffs off the
   // single-key US years=10 probe). maxStaleMin 1140 sits inside TARIFF_TTL
-  // (1440min since #4873); minRecordCount 150 leaves headroom under a ~200+ reporter fleet.
-  tariffTrendsUs:      { key: 'seed-meta:trade:tariffs',                      maxStaleMin: 1140, legacyMaxStaleMin: 420, minRecordCount: 150 },
+  // (1440min since #4873). A floor of 140 leaves headroom below the observed low of 149 (#11982).
+  tariffTrendsUs:      { key: 'seed-meta:trade:tariffs',                      maxStaleMin: 1140, legacyMaxStaleMin: 420, minRecordCount: 140 },
   // publish.ts runs each day at 02:30-05:30 UTC (hourly); seed-meta TTL=52h — maxStaleMin must cover the full 24h cycle
   consumerPricesOverview:   { key: 'seed-meta:consumer-prices:overview:ae',     maxStaleMin: 1500, minSuccessRate: 0.5 }, // 25h = 24h cadence + 1h grace; warn when <50% snapshots succeeded
   consumerPricesCategories: { key: 'seed-meta:consumer-prices:categories:ae:30d',            maxStaleMin: 1500 },
@@ -2758,9 +2854,13 @@ const SEED_META = {
     },
   },
   sprPolicies:          { key: 'seed-meta:energy:spr-policies',         maxStaleMin: 60 * 24 * 400 }, // 400 days; static registry, same cadence as chokepoint baselines
-  pipelinesGas:         { key: 'seed-meta:energy:pipelines-gas',        maxStaleMin: 20_160 }, // 14d — weekly cron (7d) × 2 headroom
-  pipelinesOil:         { key: 'seed-meta:energy:pipelines-oil',        maxStaleMin: 20_160 }, // 14d — same seed-pipelines.mjs publishes both keys
-  storageFacilities:    { key: 'seed-meta:energy:storage-facilities',   maxStaleMin: 20_160 }, // 14d — weekly cron (7d) × 2 headroom
+  // Evidence age is hand-curation age, not seeder health: the rows re-verify
+  // on no schedule, and the Energy Atlas badges already show DISPUTED once a
+  // REDUCED / OFFLINE claim's evidence passes 14 days. Report the age, never
+  // grade it (#12183).
+  pipelinesGas:         { key: 'seed-meta:energy:pipelines-gas',        maxStaleMin: 20_160, contentAgeInformational: true }, // 14d — weekly cron (7d) × 2 headroom
+  pipelinesOil:         { key: 'seed-meta:energy:pipelines-oil',        maxStaleMin: 20_160, contentAgeInformational: true }, // 14d — same seed-pipelines.mjs publishes both keys
+  storageFacilities:    { key: 'seed-meta:energy:storage-facilities',   maxStaleMin: 20_160, contentAgeInformational: true }, // 14d — weekly cron (7d) × 2 headroom
   fuelShortages:        { key: 'seed-meta:energy:fuel-shortages',       maxStaleMin: 2880 },   // 2d — daily cron × 2 headroom
   energyDisruptions:    { key: 'seed-meta:energy:disruptions',          maxStaleMin: 20_160 }, // 14d — weekly cron × 2 headroom
   energyCrisisPolicies: { key: 'seed-meta:energy:crisis-policies',      maxStaleMin: 60 * 24 * 400 }, // static data, ~400d TTL matches seeder
@@ -2791,10 +2891,11 @@ const SEED_META = {
     activationKey: 'seed-activated:news:cross-wording-health',
     cutover: { mode: 'activation-marker', fromKey: null, issue: 11426, activationKey: 'seed-activated:news:cross-wording-health' },
   },
-  // 17m loop; 51m = 3 missed cycles. Soft until the first healthy cycle.
+  // 17m loop; 64m = 3 missed cycles plus one ~13m cycle, because a relay
+  // restart starts the cycle over (#11970). Soft until the first healthy cycle.
   newsDigestWarmRelayHeartbeat: {
     key: 'relay:heartbeat:news-digest-warm',
-    maxStaleMin: 51,
+    maxStaleMin: 64,
     activationKey: 'seed-activated:news:digest-warm:v1',
     cutover: {
       mode: 'activation-marker',
@@ -2845,7 +2946,10 @@ const SEED_META = {
     cutover: { mode: 'activation-marker', fromKey: null, issue: 9842, activationKey: 'seed-activated:energy:regional-ons' } },
   regionalEnergyAnp: { key: 'seed-meta:energy:regional-anp', maxStaleMin: 4320, firstPublicationMaxWaitMin: 1440, maxContentAgeMin: 172800, activationKey: 'seed-activated:energy:regional-anp',
     cutover: { mode: 'activation-marker', fromKey: null, issue: 9842, activationKey: 'seed-activated:energy:regional-anp' } },
-  regionalEnergyEvn: { key: 'seed-meta:energy:regional-evn', maxStaleMin: 1080, firstPublicationMaxWaitMin: 1080, maxContentAgeMin: 4320, activationKey: 'seed-activated:energy:regional-evn',
+  // EVN usually skips the Saturday post and publishes the Friday and Saturday
+  // bulletins together on Sunday, so Thursday's bulletin stays newest until
+  // then. 96h runs from Thursday 00:00Z to Monday 00:00Z (#11969).
+  regionalEnergyEvn: { key: 'seed-meta:energy:regional-evn', maxStaleMin: 1080, firstPublicationMaxWaitMin: 1080, maxContentAgeMin: 5760, activationKey: 'seed-activated:energy:regional-evn',
     cutover: { mode: 'activation-marker', fromKey: null, issue: 9893, activationKey: 'seed-activated:energy:regional-evn' } },
   regionalEnergyKorem: { key: 'seed-meta:energy:regional-korem', maxStaleMin: 1080, firstPublicationMaxWaitMin: 1080, maxContentAgeMin: 4320, activationKey: 'seed-activated:energy:regional-korem',
     cutover: { mode: 'activation-marker', fromKey: null, issue: 9893, activationKey: 'seed-activated:energy:regional-korem' } },
@@ -2867,7 +2971,8 @@ const SEED_META = {
     cutover: { mode: 'activation-marker', fromKey: null, issue: 10051, activationKey: 'seed-activated:energy:regional-sonabhy' } },
   regionalEnergyZera: { key: 'seed-meta:energy:regional-zera', maxStaleMin: 2160, firstPublicationMaxWaitMin: 1440, maxContentAgeMin: 64800, activationKey: 'seed-activated:energy:regional-zera',
     cutover: { mode: 'activation-marker', fromKey: null, issue: 10051, activationKey: 'seed-activated:energy:regional-zera' } },
-  regionalEnergyDoe: { key: 'seed-meta:energy:regional-doe', maxStaleMin: 2160, firstPublicationMaxWaitMin: 1440, maxContentAgeMin: 20160, activationKey: 'seed-activated:energy:regional-doe',
+  // Weekly DOE bulletin: 21 days covers a late bulletin after one missed week (#11982).
+  regionalEnergyDoe: { key: 'seed-meta:energy:regional-doe', maxStaleMin: 2160, firstPublicationMaxWaitMin: 1440, maxContentAgeMin: 30240, activationKey: 'seed-activated:energy:regional-doe',
     cutover: { mode: 'activation-marker', fromKey: null, issue: 10051, activationKey: 'seed-activated:energy:regional-doe' } },
   regionalEnergyAnptl: { key: 'seed-meta:energy:regional-anptl', maxStaleMin: 4320, firstPublicationMaxWaitMin: 1440, maxContentAgeMin: 129600, activationKey: 'seed-activated:energy:regional-anptl',
     cutover: { mode: 'activation-marker', fromKey: null, issue: 10051, activationKey: 'seed-activated:energy:regional-anptl' } },
@@ -2881,7 +2986,8 @@ const SEED_META = {
     cutover: { mode: 'activation-marker', fromKey: null, issue: 10113, activationKey: 'seed-activated:energy:regional-oil111' } },
   regionalEnergyEms: { key: 'seed-meta:energy:regional-ems', maxStaleMin: 180, firstPublicationMaxWaitMin: 1440, maxContentAgeMin: 4320, activationKey: 'seed-activated:energy:regional-ems',
     cutover: { mode: 'activation-marker', fromKey: null, issue: 10051, activationKey: 'seed-activated:energy:regional-ems' } },
-  regionalEnergyNosbih: { key: 'seed-meta:energy:regional-nosbih', maxStaleMin: 180, firstPublicationMaxWaitMin: 1440, maxContentAgeMin: 360, activationKey: 'seed-activated:energy:regional-nosbih',
+  // NOS BiH actuals lagged nearly 12 hours overnight. Allow 15 hours for publication and polling (#11982).
+  regionalEnergyNosbih: { key: 'seed-meta:energy:regional-nosbih', maxStaleMin: 180, firstPublicationMaxWaitMin: 1440, maxContentAgeMin: 900, activationKey: 'seed-activated:energy:regional-nosbih',
     cutover: { mode: 'activation-marker', fromKey: null, issue: 10051, activationKey: 'seed-activated:energy:regional-nosbih' } },
   regionalEnergyMepso: { key: 'seed-meta:energy:regional-mepso', maxStaleMin: 1080, firstPublicationMaxWaitMin: 1440, maxContentAgeMin: 10080, activationKey: 'seed-activated:energy:regional-mepso',
     cutover: { mode: 'activation-marker', fromKey: null, issue: 10051, activationKey: 'seed-activated:energy:regional-mepso' } },
@@ -3138,6 +3244,9 @@ const ON_DEMAND_KEYS = new Set([
   // New ICESat-2 probe: absent before the first daily climate bundle run. firstPublicationMaxWaitMin
   // bounds the grace to one day; seed-activated:climate:reservoir-levels revokes it.
   'reservoirLevels',
+  // New Treasury re-anchor probe: absent before the first macro run after deploy. firstPublicationMaxWaitMin
+  // bounds the grace to one day; seed-activated:economic:national-debt-treasury revokes it.
+  'nationalDebtTreasury',
   // New imaging catalog: absent before the climate bundle's first run after deploy.
   'orbitalCatalog',
   'orbitalSites',
@@ -3171,6 +3280,10 @@ const ON_DEMAND_KEYS = new Set([
   // seed-fire-detections' next 10-minute tick writes the key. The seeder SETs
   // the durable marker on every successful publish; strict from then on.
   'wildfiresSummary',
+  // Deployment-order bridge (#12132): Vercel can ship the reader before the
+  // next 6h UCDP tick writes the country-months key. Both UCDP writers SET the
+  // durable marker on every successful publish; strict from then on.
+  'ucdpCountryMonths',
   // Deployment-order bridge. The worker writes a permanent activation marker
   // on its first healthy loop report; absence becomes strict immediately after.
   'companyMonitoringWorker',
@@ -3399,6 +3512,7 @@ const ACTIVATION_MARKERS = {
   regionalEnergyMepso: SEED_META.regionalEnergyMepso.activationKey,
   regionalEnergyOsinergmin: SEED_META.regionalEnergyOsinergmin.activationKey,
   reservoirLevels: SEED_META.reservoirLevels.activationKey,
+  nationalDebtTreasury: SEED_META.nationalDebtTreasury.activationKey,
   orbitalCatalog: SEED_META.orbitalCatalog.activationKey,
   orbitalSites: SEED_META.orbitalSites.activationKey,
   orbitalWaterExtent: SEED_META.orbitalWaterExtent.activationKey,
@@ -3463,6 +3577,9 @@ const ACTIVATION_MARKERS = {
   // Written by scripts/seed-fire-detections.mjs in runSeed's afterFreshness hook,
   // after the summary extra key and the canonical seed-meta (#9509).
   wildfiresSummary: SEED_META.wildfiresSummary.activationKey,
+  // Written by both UCDP writers (ais-relay.cjs, seed-ucdp-events.mjs) after
+  // publishing conflict:ucdp-country-months:v1 and its seed-meta (#12132).
+  ucdpCountryMonths: SEED_META.ucdpCountryMonths.activationKey,
   usCpiMonthly: SEED_META.usCpiMonthly.activationKey,
   usTreasuryParYield: SEED_META.usTreasuryParYield.activationKey,
   usInterestRates: SEED_META.usInterestRates.activationKey,
@@ -4018,6 +4135,10 @@ const ZERO_RECORD_DATA_OK_KEYS = new Set([
   // disruptions. The seeder always publishes {alerts:[]}, so a missing
   // canonical key is still EMPTY (crit).
   'ttcAlerts',
+  // seed-correlation runs with zeroIsValid when every domain had complete fresh
+  // upstream inputs and still scored zero cards (calm state), while incomplete
+  // zero-card runs still fail validation. A missing key stays EMPTY (crit).
+  'correlationCards',
 ]);
 
 // Cascade groups: if any key in the group has data, all empty siblings are OK.
@@ -4292,12 +4413,20 @@ function projectSourceFailure(meta, policy, now, maxStaleMin) {
     const success = meta[policy.successAtField || 'fetchedAt'];
     const validEpisode = [first, attempt, success].every((value) => Number.isSafeInteger(value) && value > 0)
       && success <= first && first <= attempt && attempt <= now;
+    const retentionBound = policy.sources && policy.minRemainingRetentionMin != null
+      ? retainedUntil - policy.minRemainingRetentionMin * 60_000
+      : Math.min(success + maxStaleMin * 60_000, retainedUntil);
     const deadline = validEpisode
-      ? Math.min(first + policy.maxPendingMin * 60_000, success + maxStaleMin * 60_000, retainedUntil)
+      ? Math.min(first + policy.maxPendingMin * 60_000, retentionBound)
       : NaN;
     pending = pending && parseFiniteRecordCount(meta.count ?? meta.recordCount) > 0
       && Number.isFinite(deadline) && now < deadline;
     if (pending) pendingUntil = new Date(deadline).toISOString();
+  } else if (policy.sources) {
+    // An untimed hold still ends when the failed source's retained data expires.
+    const retentionBound = retainedUntil - (policy.minRemainingRetentionMin ?? 0) * 60_000;
+    pending = pending && Number.isFinite(retentionBound) && now < retentionBound;
+    if (pending) pendingUntil = new Date(retentionBound).toISOString();
   }
   return {
     errorCode,
@@ -4429,7 +4558,14 @@ function readSeedMeta(seedCfg, keyMetaValues, keyMetaErrors, now) {
   // Shared assessor (api/_content-age.js) owns the rule so this endpoint and
   // MCP's evaluateFreshness cannot drift on parsing, the future-dated rule, or
   // re-aging — the same reason buildContentFreshnessAssessment is shared below.
-  const contentAge = assessContentAge(meta, now);
+  const assessedContentAge = assessContentAge(meta, now);
+  // `contentAgeInformational` keeps the age on the wire but never grades it.
+  // Health reports whether a producer runs and reads its inputs; content age
+  // that measures curation quality rather than a broken feed must not set a
+  // status or open a stale-content grace window (#12183).
+  const contentAge = assessedContentAge && seedCfg.contentAgeInformational === true
+    ? { ...assessedContentAge, contentStale: false, preWarning: null, informational: true }
+    : assessedContentAge;
   // The shared assessment owns validation, fail-closed activation semantics,
   // and exact millisecond re-aging. This endpoint keeps only its status and
   // response-shaping concerns local.
@@ -4491,6 +4627,12 @@ function readSeedMeta(seedCfg, keyMetaValues, keyMetaErrors, now) {
       : [];
     return codes.length > 0 ? { sourceAbsentCountries: codes } : {};
   };
+  const failedStagesCoverageField = (value) => {
+    const stages = Array.isArray(value)
+      ? value.filter((stage) => typeof stage === 'string' && /^[a-z][a-z0-9_-]{0,31}$/.test(stage)).slice(0, 20)
+      : [];
+    return stages.length > 0 ? { failedStages: stages } : {};
+  };
   const coverage = meta?.coverage && typeof meta.coverage === 'object'
     ? {
         status: typeof meta.coverage.status === 'string' ? meta.coverage.status : null,
@@ -4513,6 +4655,7 @@ function readSeedMeta(seedCfg, keyMetaValues, keyMetaErrors, now) {
         failureReasons: sanitizeCoverageFailureReasons(meta.coverage.failureReasons),
         retailers: coverageRetailers,
         ...sourceAbsentCoverageField(meta.coverage.sourceAbsentCountries),
+        ...failedStagesCoverageField(meta.coverage.failedStages),
       }
     : null;
   const coverageCompletionRatioUsable = Number.isFinite(meta?.coverage?.completionRatio)
@@ -5071,6 +5214,7 @@ function classifyKey(name, redisKey, opts, ctx) {
   if (contentAge) {
     entry.contentAgeMin = contentAge.contentAgeMin;          // null when contentMeta returned null
     entry.maxContentAgeMin = contentAge.maxContentAgeMin;
+    if (contentAge.informational) entry.contentAgeInformational = true;
     if (status === 'CONTENT_AGE_PREWARNING' && contentAge.preWarning) {
       entry.warnAtContentAgeMin = contentAge.preWarning.warnAtContentAgeMin;
       entry.contentAgeRemainingMin = contentAge.preWarning.remainingContentAgeMin;
@@ -5471,7 +5615,20 @@ function projectChinaCoverageStatus(raw, readError = false, now = Date.now()) {
   const problems = Array.isArray(candidate.entries)
     ? candidate.entries
       .filter((entry) => entry?.launchStatus === 'launched' && entry?.status !== 'healthy')
-      .map((entry) => ({ id: entry.id, status: entry.status, reasonCodes: entry.reasonCodes ?? [] }))
+      .map((entry) => {
+        const missingValues = Array.isArray(entry.content?.missingValues)
+          ? entry.content.missingValues
+            .filter((value) => typeof value === 'string' && value.length > 0)
+            .map((value) => value.slice(0, 80))
+            .slice(0, 20)
+          : [];
+        return {
+          id: entry.id,
+          status: entry.status,
+          reasonCodes: entry.reasonCodes ?? [],
+          ...(missingValues.length > 0 ? { missingValues } : {}),
+        };
+      })
     : [];
   const transientCoverageOnly = problems.length > 0 && problems.every((problem) => (
     problem.status === 'degraded'

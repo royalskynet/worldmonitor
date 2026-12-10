@@ -137,6 +137,21 @@ async function assertAlertCapabilitiesFor(
       ),
     };
   }
+  if (
+    caps.requireCountryScope &&
+    state.enabled !== false &&
+    state.effectiveCountriesCount === 0 &&
+    state.effectiveBeatsCount === undefined
+  ) {
+    const beatRows = await ctx.db
+      .query("followedBeats")
+      .withIndex("by_userId", (q) => q.eq("userId", userId))
+      .collect();
+    const hasBeat = beatRows.some((row) => Array.isArray(row.beats) && row.beats.length > 0);
+    if (hasBeat) {
+      state = { ...state, effectiveBeatsCount: 1 };
+    }
+  }
   assertAlertCapabilities(caps, state);
 }
 
@@ -740,6 +755,44 @@ export const setQuietHoursForUser = internalMutation({
         ...patch,
       });
     }
+  },
+});
+
+/**
+ * Update only the ticker scope of a rule that is still enabled and opted in.
+ * Returns the rule's stored tickers after the call, or null when no enabled
+ * opted-in rule exists, so a client can track the scope a skipped
+ * compare-and-set left in place.
+ */
+export const syncWatchlistTickersForUser = internalMutation({
+  args: {
+    userId: v.string(),
+    variant: v.string(),
+    tickers: v.array(v.string()),
+    expectedWatchlistTickers: v.optional(v.array(v.string())),
+  },
+  handler: async (ctx, { userId, variant, tickers, expectedWatchlistTickers }) => {
+    await assertAccountWritable(ctx, userId);
+    assertRuleShape({ variant });
+    const existing = await ctx.db.query("alertRules")
+      .withIndex("by_user_variant", (q) => q.eq("userId", userId).eq("variant", variant))
+      .unique();
+    if (!existing?.enabled || !existing.eventTypes.includes("watchlist_story_alert")) return null;
+
+    const storedTickers = normalizeTickers(existing.tickers ?? []);
+    if (expectedWatchlistTickers !== undefined) {
+      const expected = normalizeTickers(expectedWatchlistTickers);
+      const stored = new Set(storedTickers);
+      if (expected.length !== stored.size || !expected.every((ticker) => stored.has(ticker))) {
+        return { tickers: storedTickers };
+      }
+    }
+
+    // The rule's country scope and delivery mode can predate today's limits.
+    // The relay still applies delivery limits to those fields.
+    const nextTickers = normalizeTickers(tickers);
+    await ctx.db.patch(existing._id, { tickers: nextTickers, updatedAt: Date.now() });
+    return { tickers: nextTickers };
   },
 });
 

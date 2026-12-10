@@ -37,6 +37,7 @@ const { TOOL_REGISTRY } = mcpTesting;
 //   - operational:         relay heartbeats and similar — visible via /api/health, not MCP.
 // -----------------------------------------------------------------------------
 const EXCLUDED_FROM_MCP = new Map([
+  ['economic:national-debt-treasury:v1', 'operational: latest US Treasury Debt to the Penny record kept as the health probe for the daily re-anchor; the re-anchored figure is served through economic:national-debt:v1.'],
   ['readout:digest:last-run', 'operational: daily experiment readout digest heartbeat written by Convex dispatch/watchdog; exposed via /api/health and owner-only internal MCP, not public MCP.'],
   ['news:media-framing:v1:index', 'operational: seed index for framing health; get_media_perspective reads the per-subject framing labels through ListMediaPerspective.'],
   ['intelligence:cii-economic-stress:v1', 'internal-reference: dated economic members for future CII v15 (#10577 U20); no released scorer or MCP consumer.'],
@@ -172,6 +173,8 @@ const EXCLUDED_FROM_MCP = new Map([
     'cascade-mirror: RPC variant of cyber:threats-bootstrap:v2 (covered by get_cyber_threats). Same seed-meta key (seed-meta:cyber:threats).'],
   ['conflict:ucdp-events-bootstrap:v1',
     'cascade-mirror: pre-compacted dashboard view of conflict:ucdp-events:v1 (covered by get_conflict_events). Carries the 150 rows the panel renders plus precomputed classifications/aggregates; agents must read the canonical key, which carries all 2,000 events (#5300).'],
+  ['conflict:ucdp-country-months:v1',
+    'cascade-mirror: pre-aggregated per-country monthly event/death totals projected from conflict:ucdp-events:v1 (covered by get_conflict_events) for the WM Analyst edge handler (#12132).'],
   ['conflict:humanitarian:v1',
     'deferred: per-country monthly humanitarian conflict-event/fatality aggregates (HDX HAPI) seeded by scripts/seed-conflict-intel.mjs. Different shape from get_conflict_events (event lists with geo-coordinates, not per-country monthly counts) — not a trivial _coverageKeys addition. No dedicated humanitarian/aid MCP tool exists yet; file a follow-up issue if/when one is planned rather than reusing #5554 (the bug fix this key\'s health-monitoring wiring shipped with).'],
   ['wildfire:fires-bootstrap:v1',
@@ -212,7 +215,7 @@ const EXCLUDED_FROM_MCP = new Map([
     'on-demand: RPC cache for military bases — deferred to a future expanded military tool.'],
   ['news:threat:summary:v1',
     'on-demand: relay-classify-only, written only when classify produces country matches (matches api/health.js:468 ON_DEMAND_KEYS rationale). Underlying news inputs already exposed via get_news_intelligence.'],
-  ['resilience:ranking:v29',
+  ['resilience:ranking:v30',
     'on-demand: RPC cache populated after Pro ranking requests (matches api/health.js:469 ON_DEMAND_KEYS rationale). Deferred to a future resilience tool.'],
   ['forecast:simulation-package:latest',
     'on-demand: written by writeSimulationPackage after deep forecast runs (matches api/health.js:466 ON_DEMAND_KEYS rationale). Internal pipeline artifact, not a queryable slice.'],
@@ -335,8 +338,8 @@ const EXCLUDED_FROM_MCP = new Map([
     'operational: meta-only health heartbeat for the Wingbits cross-check of the national air traffic series (#10719). Same day-hash layout as seed-meta:aviation:traffic-history, so it cannot sit in the static registry; the departure-collapse detector is its first reader.'],
   ['seed-meta:aviation:traffic-detector',
     'operational: meta-only health heartbeat for the departure-collapse detector (#10719, #11531). It records when the detector last ran and saved state, and how many markets could still raise a collapse; it is not a data slice for MCP.'],
-  ['research:arxiv:v1:cs.AI::50',
-    'deferred: strict health seed probe added by #5055; future research MCP expansion can expose the ArXiv/HN trending feed.'],
+  ['seed-meta:research:arxiv-hn-trending',
+    'operational: aggregate arXiv publication heartbeat across tracked categories.'],
 
   // ===========================================================================
   // Deferred follow-up tools (explicit gaps named in the plan or related domain)
@@ -372,11 +375,11 @@ const EXCLUDED_FROM_MCP = new Map([
   ['supply_chain:hormuz_tracker:v1',
     'deferred: specialized Strait-of-Hormuz tracker; broader chokepoint coverage via get_chokepoint_status. Hormuz-specific tool deferred.'],
   ['resilience:static:index:v1',
-    'deferred to a future resilience tool (paired with resilience:ranking:v29).'],
+    'deferred to a future resilience tool (paired with resilience:ranking:v30).'],
   ['resilience:static:fao',
     'deferred to a future resilience tool (FAO Phase 3+ aggregate, paired with resilience:static:index:v1).'],
-  ['resilience:intervals:v12:US',
-    'deferred to a future resilience tool (formula-tagged sensitivity bands on top of resilience:ranking:v29).'],
+  ['resilience:intervals:v13:US',
+    'deferred to a future resilience tool (formula-tagged sensitivity bands on top of resilience:ranking:v30).'],
   ['product-catalog:v3',
     'deferred to a future product-catalog tool. Used by the dashboard to render product metadata, not a queryable data slice.'],
   ['climate:zone-normals:v1',

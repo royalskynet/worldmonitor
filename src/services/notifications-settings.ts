@@ -22,7 +22,9 @@ import {
   setQuietHours,
   setDigestSettings,
   setNotificationConfig,
+  saveWatchlistAlertScope,
   IncompatibleDeliveryError,
+  type AlertRule,
   type NotificationChannel,
   type ChannelType,
   type QuietHoursOverride,
@@ -40,11 +42,19 @@ import {
 import { resolveAlertCapabilities } from '../../shared/alert-capabilities';
 import { LANGUAGES, t } from '@/services/i18n';
 import { loadBriefLanguage, saveBriefLanguage } from '@/services/brief-language';
-import { getMarketWatchlistEntries } from '@/services/market-watchlist';
+import {
+  getWatchlistAlertScope,
+  normalizeWatchlistAlertTickers,
+  sameWatchlistAlertTickers,
+} from '@/services/market-watchlist';
 import { SITE_VARIANT } from '@/config/variant';
 import { CHOKEPOINT_REGISTRY } from '@/config/chokepoint-registry';
+import { FLAGSHIP_BEATS, FREE_TIER_BEAT_LIMIT, type BeatId } from '../../shared/beats';
 import { mountCountryChipPicker, loadFollowedCountriesSafe, type CountryChipPickerHandle } from '@/utils/country-chip-picker';
 import { setTrustedHtml, trustedHtml } from '@/utils/dom-utils';
+import { CLOUD_PREFS_READY_EVENT } from '@/utils/cloud-prefs-events';
+import { cloudPrefsReadyForAccount } from '@/utils/cloud-prefs-sync';
+import { localPrefsBelongToAccount } from '@/utils/sync-keys';
 import {
   ORBITAL_ALERT_SITES_MAX,
   RESERVOIR_ALERT_BELOW_PERCENT_MAX,
@@ -340,6 +350,15 @@ export function renderNotificationsSettings(host: NotificationsSettingsHost): No
         : `Free plan: critical alerts for up to ${caps.maxCountries} countries over browser push and email. Pro unlocks Slack, Discord, Telegram, Teams and webhooks, all sensitivities, digests and worldwide scope.`}</div>`;
       html += `<button type="button" class="panel-locked-cta us-notif-ladder-cta" data-ladder-upgrade>Upgrade</button>`;
       html += `</div>`;
+      if (!activeDigestTrial && trialEndsAt === null && DIGEST_CRON_ENABLED) {
+        html += `<div class="us-notif-trial-banner" id="usNotifDigestTrialBanner" style="display:none">`;
+        html += `<div class="us-notif-trial-banner-copy">`;
+        html += `<div class="us-notif-trial-banner-text">Try daily Pro AI briefs free for 7 days — emailed every morning, no card required, stops automatically.</div>`;
+        html += `<div class="us-notif-trial-status" id="usNotifDigestTrialStatus" aria-live="polite"></div>`;
+        html += `</div>`;
+        html += `<button type="button" class="us-notif-trial-cta" id="usNotifStartDigestTrialBtn" data-settings-start-trial data-umami-event="settings-start-digest-trial">Start 7-day free trial</button>`;
+        html += `</div>`;
+      }
     }
     html += `<div class="us-notif-loading" id="usNotifLoading">${entitlementsUnavailable
       ? 'Could not confirm your plan. Notification settings will load once it is confirmed.'
@@ -372,6 +391,8 @@ export function renderNotificationsSettings(host: NotificationsSettingsHost): No
       let secretCopyGeneration = 0;
       let legacyDigestPending = false;
       let legacyDigestConversionInFlight = false;
+      const inFlightSaves = new Set<Promise<unknown>>();
+      let flushPendingDigestSaveBeforeTrial: (() => Promise<void>) | null = null;
       // Channels whose connect save has not been stored yet (#10976).
       const pendingConnects = new Set<ChannelType>();
 
@@ -482,6 +503,81 @@ export function renderNotificationsSettings(host: NotificationsSettingsHost): No
           void openExternalUrl(`${WEB_APP_ORIGIN}/pro`);
         });
       }, { signal });
+
+      // Free non-trial accounts: offer the 7-day Pro digest trial in Settings
+      // only when eligible and not in the lifecycle holdout cohort.
+      const trialBanner = container.querySelector<HTMLElement>('#usNotifDigestTrialBanner');
+      const trialBtn = container.querySelector<HTMLButtonElement>('#usNotifStartDigestTrialBtn');
+      const trialStatusEl = container.querySelector<HTMLElement>('#usNotifDigestTrialStatus');
+      if (
+        trialBanner &&
+        trialBtn &&
+        trialStatusEl &&
+        renderedUserId &&
+        !isPro &&
+        !activeDigestTrial &&
+        trialEndsAt === null &&
+        DIGEST_CRON_ENABLED
+      ) {
+        void import('@/services/signup-lifecycle')
+          .then(async (lifecycle) => {
+            const eligible = await lifecycle.canOfferSettingsDigestTrial(renderedUserId);
+            if (!eligible || signal.aborted || getCurrentClerkUser()?.id !== renderedUserId) return;
+            trialBanner.style.display = '';
+            let inFlight = false;
+            trialBtn.addEventListener('click', async () => {
+              if (inFlight || trialBtn.disabled || signal.aborted) return;
+              if (getCurrentClerkUser()?.id !== renderedUserId) return;
+              inFlight = true;
+              trialBtn.disabled = true;
+              trialBtn.textContent = 'Starting trial...';
+              trialStatusEl.className = 'us-notif-trial-status';
+              trialStatusEl.textContent = '';
+              try {
+                // Flush any debounced digest/timezone edit before starting the trial so
+                // an abort-time flush from the entitlement re-render cannot overwrite
+                // the trial's daily mode with stale realtime form state.
+                await flushPendingDigestSaveBeforeTrial?.();
+                if (signal.aborted || getCurrentClerkUser()?.id !== renderedUserId) return;
+                const res = await lifecycle.startDigestTrialForUser(renderedUserId, 'settings');
+                if (signal.aborted || getCurrentClerkUser()?.id !== renderedUserId) return;
+                if (res.ok) {
+                  trialBtn.textContent = '7-day trial active';
+                  trialStatusEl.className = 'us-notif-trial-status us-notif-trial-status--ok';
+                  const expiry = new Intl.DateTimeFormat(undefined, {
+                    month: 'short',
+                    day: 'numeric',
+                    year: 'numeric',
+                  }).format(new Date(res.endsAt));
+                  trialStatusEl.textContent = res.pausedRealtimeAlerts
+                    ? `Trial active through ${expiry}. Daily digests are enabled and real-time alerts are paused until it ends.`
+                    : `Trial active through ${expiry}. Your first daily Pro brief will arrive to your verified account email.`;
+                } else {
+                  trialStatusEl.className = 'us-notif-trial-status us-notif-trial-status--error';
+                  trialStatusEl.textContent = res.message;
+                  if (res.terminal) {
+                    trialBtn.textContent = 'Trial unavailable';
+                    trialBtn.disabled = true;
+                  } else {
+                    trialBtn.textContent = 'Start 7-day free trial';
+                    trialBtn.disabled = false;
+                  }
+                }
+              } catch {
+                if (signal.aborted) return;
+                trialStatusEl.className = 'us-notif-trial-status us-notif-trial-status--error';
+                trialStatusEl.textContent = 'Could not start the digest trial right now. Please try again.';
+                trialBtn.textContent = 'Start 7-day free trial';
+                trialBtn.disabled = false;
+              } finally {
+                inFlight = false;
+              }
+            }, { signal });
+          })
+          .catch(() => {
+            // Fail closed: keep banner hidden.
+          });
+      }
 
       let notifPollInterval: ReturnType<typeof setInterval> | null = null;
 
@@ -746,9 +842,9 @@ export function renderNotificationsSettings(host: NotificationsSettingsHost): No
       function renderNotifContent(
         data: Awaited<ReturnType<typeof getChannelsData>>,
         webPushState: WebPushSettingsState,
+        alertRule: AlertRule | null,
       ): string {
         const channelTypes: ChannelType[] = ['telegram', 'email', 'slack', 'discord', 'teams', 'webhook', 'web_push'];
-        const alertRule = data.alertRules?.[0] ?? null;
         const sensitivity = alertRule?.sensitivity ?? 'all';
         legacyDigestPending = DIGEST_CRON_ENABLED && !caps.digestModes.has('daily')
           && alertRule !== null && (alertRule.digestMode ?? 'realtime') !== 'realtime';
@@ -1027,14 +1123,22 @@ export function renderNotificationsSettings(host: NotificationsSettingsHost): No
             </select>
             <div id="usBriefLanguageHint" class="ai-flow-toggle-desc" style="margin-top:4px" hidden></div>
           </div>
+          <div class="ai-flow-section-label" style="margin-top:8px">Global beats</div>
+          <div class="ai-flow-toggle-desc" style="margin-bottom:6px">${isPro
+            ? 'Prioritize daily intelligence briefs and real-time alerts across any of the 6 global beats you monitor.'
+            : `Follow ${FREE_TIER_BEAT_LIMIT} global intelligence beat free alongside up to ${caps.maxCountries} countries to prioritize your daily briefs and critical alerts. Pro unlocks all ${FLAGSHIP_BEATS.length} beats.`}</div>
+          <div class="us-notif-beats-chips" id="usNotifBeatChips">
+            ${FLAGSHIP_BEATS.map((beat) => `<button type="button" class="us-notif-beat-chip" data-notif-beat="${escapeHtml(beat.id)}" aria-pressed="false" title="${escapeHtml(beat.tagline)}" disabled>${escapeHtml(beat.label)}</button>`).join('')}
+          </div>
+          <div id="usNotifBeatStatus" class="ai-flow-toggle-desc us-notif-beat-status" aria-live="polite"></div>
           <div class="ai-flow-section-label" style="margin-top:8px">Country scope</div>
           <div class="ai-flow-toggle-desc" style="margin-bottom:6px">${scopeRequired
-            ? `Pick 1–${caps.maxCountries} countries (ISO-3166 alpha-2) to follow for alerts — the free plan needs an explicit country scope. Worldwide alerts are available on Pro.`
-            : 'Real-time alerts: local events (severe weather, airport disruption, sirens, conflict) reach you only for the countries you pick. Global critical events (a market crash, a shipping shock, a national airspace shutdown) reach you either way.'}</div>
+            ? `Pick 1–${caps.maxCountries} countries (ISO-3166 alpha-2) or follow a global beat above — the free plan needs a country or beat scope. Worldwide alerts are available on Pro.`
+            : 'Real-time alerts: local events (severe weather, airport disruption, sirens, conflict) reach you only for the countries you pick. Leave countries empty to receive beat-matched alerts for your followed beats, plus global critical events.'}</div>
           <div id="usNotifCountryPicker"></div>
           ${scopeRequired
-            ? '<div id="usCountryScopeWarn" class="us-notif-ch-sub-warn us-notif-scope-warn" role="status" hidden>Alerts are paused until you pick at least one country.</div>'
-            : '<div id="usCountryScopeHint" class="ai-flow-toggle-desc" role="status" hidden>No countries picked: real-time alerts cover global critical events, plus any opt-in alerts you turned on (chokepoints, watchlist, sites, reservoirs). Add countries to get local alerts for them.</div>'}
+            ? '<div id="usCountryScopeWarn" class="us-notif-ch-sub-warn us-notif-scope-warn" role="status" hidden>Alerts are paused until you pick at least one country or global beat.</div>'
+            : '<div id="usCountryScopeHint" class="ai-flow-toggle-desc" role="status" hidden>No countries picked: real-time alerts cover global critical events, plus any opt-in alerts you turned on (chokepoints, watchlist, sites, reservoirs) and your followed beats. Add countries to get local alerts for them.</div>'}
           <div class="ai-flow-section-label" style="margin-top:8px">Timezone</div>
           <select class="unified-settings-select" id="usSharedTimezone" aria-label="Timezone" style="width:100%">${makeTzOptions(sharedTz)}</select>`;
         return html;
@@ -1189,7 +1293,7 @@ export function renderNotificationsSettings(host: NotificationsSettingsHost): No
       }
 
       function fireForgetSave(p: Promise<unknown>, label: string): void {
-        void p.catch((err) => {
+        const tracked = p.catch((err) => {
           if (signal.aborted) return;
           // Legacy set-alert-rules can still hit INCOMPATIBLE_DELIVERY (e.g.
           // sensitivity save against an existing realtime row). Surface the
@@ -1203,7 +1307,10 @@ export function renderNotificationsSettings(host: NotificationsSettingsHost): No
             return;
           }
           console.warn(`[notifications] ${label} failed (not saved):`, err);
+        }).finally(() => {
+          inFlightSaves.delete(tracked);
         });
+        inFlightSaves.add(tracked);
       }
 
       // Run once the section shows current content: a superseded reload hands
@@ -1212,6 +1319,103 @@ export function renderNotificationsSettings(host: NotificationsSettingsHost): No
       function runOnRendered(): void {
         for (const run of onRenderedQueue.splice(0)) run();
       }
+
+      let watchlistRule: Pick<AlertRule, 'variant' | 'enabled' | 'eventTypes' | 'tickers' | 'countries'> | null = null;
+      // Set by an opt-in until a scope save succeeds, so a failed save is
+      // retried by the next rule save.
+      let watchlistScopeNeedsInitialization = false;
+      let watchlistScopeSaving = false;
+      let watchlistScopeActivation = 0;
+      let watchlistScopeInitRetried = false;
+      // Counts rule saves that set the tickers, such as an opt-out's [].
+      let watchlistRuleTickersRevision = 0;
+      // Rule saves overlap and their replies can arrive out of order, so the
+      // watchlist rule is tracked by the order the saves were sent.
+      const ruleSaveOrder = new WeakMap<Pick<AlertRule, 'eventTypes' | 'tickers'>, number>();
+      let ruleSavesSent = 0;
+      let watchlistRuleSaveOrder = 0;
+      let watchlistScopeClearedOrder = 0;
+      let watchlistScopeActivatedOrder = 0;
+      function noteRuleSave(state: Pick<AlertRule, 'eventTypes' | 'tickers'>): void {
+        ruleSavesSent += 1;
+        ruleSaveOrder.set(state, ruleSavesSent);
+        // An opt-out clears the stored tickers.
+        if (state.tickers?.length === 0) watchlistScopeClearedOrder = ruleSavesSent;
+      }
+      let watchlistScopeReadyWaitUserId: string | null = null;
+      function readAccountWatchlistScope(): ReturnType<typeof getWatchlistAlertScope> | undefined {
+        if (!renderedUserId || getCurrentClerkUser()?.id !== renderedUserId
+          || !localPrefsBelongToAccount(renderedUserId) || !cloudPrefsReadyForAccount(renderedUserId)) return;
+        return getWatchlistAlertScope();
+      }
+
+      // An opt-in can be saved just before this panel closes, so the wait for
+      // the account's preferences outlives the panel. Another account's
+      // readiness ends it.
+      function waitForWatchlistScopeReady(userId: string): void {
+        if (watchlistScopeReadyWaitUserId === userId) return;
+        watchlistScopeReadyWaitUserId = userId;
+        window.addEventListener(CLOUD_PREFS_READY_EVENT, () => {
+          watchlistScopeReadyWaitUserId = null;
+          if (getCurrentClerkUser()?.id === userId) repairWatchlistScope();
+        }, { once: true });
+      }
+
+      function repairWatchlistScope(): void {
+        const initialize = watchlistScopeNeedsInitialization;
+        if (watchlistScopeSaving || (!initialize && signal.aborted) || !renderedUserId || !watchlistRule?.enabled
+          || !watchlistRule.eventTypes?.includes(WATCHLIST_STORY_EVENT_TYPE)) return;
+        const userId = renderedUserId;
+        const scope = readAccountWatchlistScope();
+        if (!scope) {
+          if (initialize && getCurrentClerkUser()?.id === userId) waitForWatchlistScopeReady(userId);
+          return;
+        }
+        const { tickers, customTickers } = scope;
+        const saved = normalizeWatchlistAlertTickers(watchlistRule.tickers);
+        if (initialize) {
+          if (sameWatchlistAlertTickers(tickers, saved)) {
+            watchlistScopeNeedsInitialization = false;
+            return;
+          }
+        } else {
+          const custom = new Set(customTickers);
+          // Empty rules can recover even when custom tickers fill the scope.
+          if (tickers.length === 0 || (saved.length > 0 && (tickers.length === custom.size
+            || saved.length !== custom.size || !saved.every((ticker) => custom.has(ticker))))) return;
+        }
+        watchlistScopeSaving = true;
+        const activation = watchlistScopeActivation;
+        const revision = watchlistRuleTickersRevision;
+        let retry = false;
+        fireForgetSave(saveWatchlistAlertScope({
+          variant: watchlistRule.variant, tickers, expectedWatchlistTickers: saved,
+        }, userId, initialize ? undefined : signal).then((stored) => {
+          // Track the server's scope, including one a skipped compare-and-set
+          // kept, so the next compare-and-set expects what is stored, unless
+          // a rule save (an opt-out's []) has set newer tickers since.
+          if (stored && watchlistRule && revision === watchlistRuleTickersRevision) {
+            watchlistRule = { ...watchlistRule, tickers: stored };
+          }
+          // A re-enable during the save needs its own initialization.
+          if (!initialize || activation !== watchlistScopeActivation) return;
+          if (stored === null || sameWatchlistAlertTickers(stored, tickers)) {
+            watchlistScopeNeedsInitialization = false;
+            watchlistScopeInitRetried = false;
+          } else if (!watchlistScopeInitRetried) {
+            // The stored scope changed after this panel read it. Compare the
+            // current watchlist against it once more.
+            watchlistScopeInitRetried = retry = true;
+          }
+        }).finally(() => {
+          watchlistScopeSaving = false;
+          // An opt-in during this save could not start its own.
+          if (retry || (watchlistScopeNeedsInitialization && activation !== watchlistScopeActivation)) {
+            repairWatchlistScope();
+          }
+        }), 'sync watchlist alert scope');
+      }
+      window.addEventListener(CLOUD_PREFS_READY_EVENT, repairWatchlistScope, { signal });
 
       // The webhook signing secret is shown once, so a reload the user did not
       // ask for (keepWebhookSecret) leaves it on screen; Done reloads.
@@ -1231,7 +1435,7 @@ export function renderNotificationsSettings(host: NotificationsSettingsHost): No
         contentEl.style.display = 'none';
         if (signal.aborted) return;
         Promise.all([
-          getChannelsData(undefined, signal),
+          getChannelsData(renderedUserId ?? undefined, signal),
           readWebPushSettingsState(),
         ]).then(([data, webPushState]) => {
           if (signal.aborted || generation !== notifReloadGeneration) return;
@@ -1242,11 +1446,14 @@ export function renderNotificationsSettings(host: NotificationsSettingsHost): No
             runOnRendered();
             return;
           }
+          const existingRule = data.alertRules?.find((rule) => rule.variant === SITE_VARIANT) ?? null;
           renderedWebPushState = webPushState;
           requestedWebPushState = null;
-          setTrustedHtml(contentEl, trustedHtml(renderNotifContent(data, webPushState), "legacy direct innerHTML migration"));
+          setTrustedHtml(contentEl, trustedHtml(renderNotifContent(data, webPushState, existingRule), "legacy direct innerHTML migration"));
           loadingEl.style.display = 'none';
           contentEl.style.display = 'block';
+          watchlistRule = existingRule;
+          repairWatchlistScope();
           mountOrbitalSitePicker();
           mountReservoirPicker();
           mountBriefLanguage();
@@ -1262,7 +1469,6 @@ export function renderNotificationsSettings(host: NotificationsSettingsHost): No
           const pickerRoot = contentEl.querySelector<HTMLElement>('#usNotifCountryPicker');
           if (!pickerRoot) return;
 
-          const existingRule = data.alertRules?.[0] ?? null;
           const existingCountries = Array.isArray(existingRule?.countries) ? existingRule!.countries! : [];
           // Smart-default ONLY on NEW-rule create — when there's no existing
           // alertRules row at all. If the user already has a row (even with
@@ -1293,7 +1499,8 @@ export function renderNotificationsSettings(host: NotificationsSettingsHost): No
           // #10873: a paid rule with no countries receives global critical
           // events only, so the empty state says how to get local alerts.
           const refreshScopeWarn = (): void => {
-            const empty = (countryPicker?.getValue().length ?? 0) === 0;
+            const hasFollowedBeat = contentEl.querySelector('.us-notif-beat-chip[aria-pressed="true"]') !== null;
+            const empty = (countryPicker?.getValue().length ?? 0) === 0 && !hasFollowedBeat;
             const currentMode = contentEl.querySelector<HTMLSelectElement>('#usDigestMode')?.value ?? 'realtime';
             const unscopedDigestAllowed = caps.allowUnscopedDigest && currentMode !== 'realtime';
             const warn = contentEl.querySelector<HTMLElement>(caps.requireCountryScope ? '#usCountryScopeWarn' : '#usCountryScopeHint');
@@ -1340,6 +1547,133 @@ export function renderNotificationsSettings(host: NotificationsSettingsHost): No
               saveCurrentAlertRule();
             }
           }
+
+          const beatChipsRoot = contentEl.querySelector<HTMLElement>('#usNotifBeatChips');
+          const beatStatusEl = contentEl.querySelector<HTMLElement>('#usNotifBeatStatus');
+          if (beatChipsRoot && beatStatusEl && renderedUserId) {
+            void import('@/services/followed-beats')
+              .then(async (beatsSvc) => {
+                const activeSet = new Set<BeatId>();
+                const setChipsDisabled = (disabled: boolean): void => {
+                  for (const btn of beatChipsRoot.querySelectorAll<HTMLButtonElement>('[data-notif-beat]')) {
+                    btn.disabled = disabled;
+                  }
+                };
+                const syncBeatChips = (): void => {
+                  beatChipsRoot.dataset.beatsLoaded = 'true';
+                  for (const btn of beatChipsRoot.querySelectorAll<HTMLButtonElement>('[data-notif-beat]')) {
+                    const id = btn.dataset.notifBeat as BeatId;
+                    const on = activeSet.has(id);
+                    btn.classList.toggle('us-notif-beat-chip--active', on);
+                    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+                  }
+                  refreshScopeWarn();
+                };
+                let beatMutating = false;
+                // Bumped whenever a merge event or a saved change sets activeSet,
+                // so a load that started earlier cannot overwrite newer state.
+                let beatStateVersion = 0;
+                const hydrateBeats = async (): Promise<void> => {
+                  setChipsDisabled(true);
+                  beatStatusEl.textContent = '';
+                  const startVersion = beatStateVersion;
+                  const followed = await beatsSvc.loadFollowedBeats();
+                  if (signal.aborted || generation !== notifReloadGeneration) return;
+                  if (beatStateVersion !== startVersion) {
+                    if (!beatMutating) setChipsDisabled(false);
+                    return;
+                  }
+                  if (followed === null) {
+                    beatStatusEl.textContent = '';
+                    beatStatusEl.append(document.createTextNode('Could not load your saved beats. '));
+                    const retryBtn = document.createElement('button');
+                    retryBtn.type = 'button';
+                    retryBtn.className = 'us-notif-ch-btn';
+                    retryBtn.textContent = 'Retry';
+                    retryBtn.addEventListener('click', () => {
+                      void hydrateBeats();
+                    }, { signal });
+                    beatStatusEl.append(retryBtn);
+                    return;
+                  }
+                  activeSet.clear();
+                  for (const b of followed) activeSet.add(b);
+                  syncBeatChips();
+                  setChipsDisabled(false);
+                };
+                // The sign-in merge of signed-out picks can commit after the first
+                // load, so follow the service's change event for this user.
+                window.addEventListener(beatsSvc.WM_FOLLOWED_BEATS_CHANGED, (ev) => {
+                  if (signal.aborted || generation !== notifReloadGeneration) return;
+                  if (getCurrentClerkUser()?.id !== renderedUserId) return;
+                  const beats = (ev as CustomEvent<{ beats?: unknown }>).detail?.beats;
+                  if (!Array.isArray(beats)) return;
+                  beatStateVersion += 1;
+                  const known = new Set<string>(FLAGSHIP_BEATS.map((beat) => beat.id));
+                  activeSet.clear();
+                  for (const b of beats) {
+                    if (typeof b === 'string' && known.has(b)) activeSet.add(b as BeatId);
+                  }
+                  syncBeatChips();
+                  if (!beatMutating) {
+                    beatStatusEl.textContent = '';
+                    setChipsDisabled(false);
+                  }
+                }, { signal });
+                beatChipsRoot.addEventListener('click', async (ev) => {
+                  const btn = (ev.target as HTMLElement).closest<HTMLButtonElement>('[data-notif-beat]');
+                  if (!btn || btn.disabled || beatMutating || signal.aborted || generation !== notifReloadGeneration) return;
+                  if (getCurrentClerkUser()?.id !== renderedUserId) return;
+                  const id = btn.dataset.notifBeat as BeatId;
+                  const removing = activeSet.has(id);
+                  const prevHadBeats = activeSet.size > 0;
+                  beatMutating = true;
+                  btn.disabled = true;
+                  beatStatusEl.textContent = '';
+                  try {
+                    const res = removing ? await beatsSvc.removeBeat(id) : await beatsSvc.addBeat(id);
+                    if (signal.aborted || generation !== notifReloadGeneration) return;
+                    if (res.ok) {
+                      beatStateVersion += 1;
+                      activeSet.clear();
+                      for (const b of res.beats) activeSet.add(b);
+                      syncBeatChips();
+                      const nowHasBeats = activeSet.size > 0;
+                      if (
+                        caps.requireCountryScope &&
+                        (countryPicker?.getValue().length ?? 0) === 0 &&
+                        prevHadBeats !== nowHasBeats &&
+                        contentEl.querySelector<HTMLInputElement>('#usNotifEnabled')?.checked
+                      ) {
+                        void saveCurrentAlertRule();
+                      }
+                    } else if (res.reason === 'FREE_CAP') {
+                      beatStatusEl.textContent = '';
+                      beatStatusEl.append(
+                        document.createTextNode(`Free plan includes ${FREE_TIER_BEAT_LIMIT} global beat — unselect your current beat to switch, or `),
+                      );
+                      const upg = document.createElement('button');
+                      upg.type = 'button';
+                      upg.className = 'us-notif-ch-btn us-notif-ladder-chip';
+                      upg.setAttribute('data-ladder-upgrade', '');
+                      upg.textContent = 'Upgrade';
+                      beatStatusEl.append(upg);
+                    } else {
+                      beatStatusEl.textContent = 'Could not update your beats right now. Try again in a moment.';
+                    }
+                  } finally {
+                    btn.disabled = false;
+                    beatMutating = false;
+                  }
+                }, { signal });
+                // The click handler is attached first: a merge event can enable the
+                // chips while this load is still pending.
+                await hydrateBeats();
+              })
+              .catch(() => {
+                // Keep chips disabled; beat hydration failure never blocks Notification Settings.
+              });
+          }
         }).catch((err) => {
           if (signal.aborted || generation !== notifReloadGeneration) return;
           requestedWebPushState = null;
@@ -1370,7 +1704,7 @@ export function renderNotificationsSettings(host: NotificationsSettingsHost): No
         channels: ChannelType[];
         aiDigestEnabled: boolean | undefined;
         countries: string[] | undefined;
-        tickers: string[];
+        tickers: string[] | undefined;
         chokepoints: string[];
         orbitalSites: string[] | undefined;
         reservoirAlert: ReservoirAlertSettings | undefined;
@@ -1435,8 +1769,15 @@ export function renderNotificationsSettings(host: NotificationsSettingsHost): No
         const currentDigestModeEl = container.querySelector<HTMLSelectElement>('#usDigestMode');
         const unscopedDigestAllowed = caps.allowUnscopedDigest
           && (currentDigestModeEl?.value ?? 'realtime') !== 'realtime';
+        const beatsRoot = container.querySelector<HTMLElement>('#usNotifBeatChips');
+        const beatsLoaded = beatsRoot?.dataset.beatsLoaded === 'true';
+        const hasFollowedBeat = beatsRoot?.querySelector('.us-notif-beat-chip[aria-pressed="true"]') !== null;
+        const existingBeatOnlyEnabled = watchlistRule?.enabled === true
+          && (!Array.isArray(watchlistRule.countries) || watchlistRule.countries.length === 0);
+        const beatsMayCoverScope = hasFollowedBeat || (!beatsLoaded && existingBeatOnlyEnabled);
         const scopeEmptyOnFreePlan = caps.requireCountryScope
           && !unscopedDigestAllowed
+          && !beatsMayCoverScope
           && alertRuleCountries !== undefined
           && alertRuleCountries.length === 0;
         // #10976: an off toggle the user has not set in this render is not a
@@ -1462,7 +1803,8 @@ export function renderNotificationsSettings(host: NotificationsSettingsHost): No
           // opt-out of the AI summary once the account upgrades.
           aiDigestEnabled: caps.aiDigestAccess ? (aiDigestEl?.checked ?? true) : undefined,
           countries: alertRuleCountries,
-          tickers: watchlistOn ? getMarketWatchlistEntries().map((e) => e.symbol) : [],
+          // Clear scope on opt-out. A normal save can race a newer watchlist edit.
+          tickers: !watchlistOn && watchlistRule?.eventTypes?.includes(WATCHLIST_STORY_EVENT_TYPE) ? [] : undefined,
           chokepoints: chokepointOn
             ? Array.from(container.querySelectorAll<HTMLElement>('#usChokepointScope .us-notif-country-chip-on'))
               .map((el) => el.dataset.chokepointId ?? '')
@@ -1584,18 +1926,52 @@ export function renderNotificationsSettings(host: NotificationsSettingsHost): No
       // Read all current alert-rule fields off the DOM and POST through the
       // existing saveAlertRules pipeline. Sources its full payload from
       // getCurrentAlertRuleFormState so `countries` flows through every time.
-      function saveCurrentAlertRule(opts?: { flush?: boolean }): void {
+      function saveCurrentAlertRule(opts?: { flush?: boolean }): Promise<unknown> {
         const state = getCurrentAlertRuleFormState();
+        noteRuleSave(state);
         // flush: the panel is closing and `signal` is already aborted —
         // passing it would cancel the very request the flush exists to send.
-        fireForgetSave(afterRuleSave(saveAlertRules({
+        const p = afterRuleSave(saveAlertRules({
           variant: SITE_VARIANT,
           ...state,
-        }, opts?.flush ? undefined : signal), opts?.flush ?? false).then(showRuleSaveResult), 'save alert rules');
+        }, opts?.flush ? undefined : signal), opts?.flush ?? false).then((result) => showRuleSaveResult(result, state));
+        fireForgetSave(p, 'save alert rules');
+        return p;
+      }
+
+      function rememberWatchlistRule(result: Partial<RuleSaveResult>, state: Pick<AlertRule, 'eventTypes' | 'tickers' | 'countries'>): void {
+        if (result.enabled === undefined) return;
+        if (state.tickers !== undefined) watchlistRuleTickersRevision += 1;
+        const order = ruleSaveOrder.get(state) ?? 0;
+        // A later save's reply already set the rule.
+        if (order < watchlistRuleSaveOrder) return;
+        watchlistRuleSaveOrder = order;
+        const wasActive = watchlistRule?.enabled && watchlistRule.eventTypes?.includes(WATCHLIST_STORY_EVENT_TYPE);
+        const isActive = result.enabled && state.eventTypes.includes(WATCHLIST_STORY_EVENT_TYPE);
+        // An opt-out sent before this save cleared the tickers, even when its
+        // reply has not arrived yet.
+        const cleared = watchlistScopeClearedOrder > watchlistScopeActivatedOrder && watchlistScopeClearedOrder < order;
+        watchlistRule = {
+          variant: SITE_VARIANT,
+          enabled: result.enabled,
+          eventTypes: state.eventTypes,
+          tickers: state.tickers ?? (cleared ? [] : watchlistRule?.tickers),
+          countries: state.countries ?? watchlistRule?.countries,
+        };
+        const activated = isActive && (!wasActive || cleared);
+        if (activated) {
+          watchlistScopeActivation += 1;
+          watchlistScopeInitRetried = false;
+          watchlistScopeActivatedOrder = order;
+        }
+        watchlistScopeNeedsInitialization = activated || (isActive && watchlistScopeNeedsInitialization);
+        // An opt-in can finish after a Markets edit or after this panel closes.
+        if (watchlistScopeNeedsInitialization) repairWatchlistScope();
       }
 
       // The server decided `enabled` for the rule's first channel (#10976).
-      function showRuleSaveResult(result: Partial<RuleSaveResult>): void {
+      function showRuleSaveResult(result: Partial<RuleSaveResult>, state: Pick<AlertRule, 'eventTypes' | 'tickers'>): void {
+        rememberWatchlistRule(result, state);
         if (signal.aborted) return;
         if (result.firstChannel === 'on') reloadNotifSection({ keepWebhookSecret: true });
         else if (result.firstChannel === 'held') showEnabledNote(result.reason);
@@ -1661,6 +2037,7 @@ export function renderNotificationsSettings(host: NotificationsSettingsHost): No
         container.querySelector<HTMLElement>(`[data-channel-type="${newChannel}"]`)?.classList.add('us-notif-ch-on');
         pendingConnects.add(newChannel);
         const state = getCurrentAlertRuleFormState();
+        noteRuleSave(state);
         // Augment channels with the newly connected one (set semantics).
         const channels = [...new Set([...state.channels, newChannel])];
         const save = afterRuleSave(saveAlertRules({
@@ -1670,7 +2047,10 @@ export function renderNotificationsSettings(host: NotificationsSettingsHost): No
         }, signal));
         fireForgetSave(save, 'save alert rules');
         void save.then((result) => result, () => null).then((result) => {
-          if (result) pendingConnects.delete(newChannel);
+          if (result) {
+            pendingConnects.delete(newChannel);
+            rememberWatchlistRule(result, state);
+          }
           if (signal.aborted) return;
           const show = (): void => {
             if (!result) showChannelRuleSaveFailure(newChannel, opts);
@@ -1778,6 +2158,38 @@ export function renderNotificationsSettings(host: NotificationsSettingsHost): No
         digestFlushNow = sendDigestSettingsNow;
       };
 
+      flushPendingDigestSaveBeforeTrial = async () => {
+        if (alertRuleDebounceTimer !== null) {
+          clearTimeout(alertRuleDebounceTimer);
+          alertRuleDebounceTimer = null;
+          void saveCurrentAlertRule({ flush: true });
+        }
+        if (digestDebounceTimer !== null) {
+          clearTimeout(digestDebounceTimer);
+          digestDebounceTimer = null;
+          const flushFn = digestFlushNow ?? sendDigestSettingsNow;
+          digestFlushNow = null;
+          void flushFn(true);
+        }
+        if (inFlightSaves.size === 0) return;
+        const deadline = Date.now() + 3_000;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          await Promise.race([
+            (async () => {
+              while (inFlightSaves.size > 0 && Date.now() < deadline) {
+                await Promise.allSettled([...inFlightSaves]);
+              }
+            })(),
+            new Promise<void>((resolve) => {
+              timer = setTimeout(resolve, 3_000);
+            }),
+          ]);
+        } finally {
+          if (timer !== undefined) clearTimeout(timer);
+        }
+      };
+
       // A pending debounced autosave is the user's last edit: dropping it on
       // close would un-save a change the panel already shows as applied (the
       // free-ladder pause save among them, #4273). Flush it instead — without
@@ -1866,7 +2278,8 @@ export function renderNotificationsSettings(host: NotificationsSettingsHost): No
           // realtime (country scope required) and daily digest (unscoped trial allowed).
           const scopeWarnEl = container.querySelector<HTMLElement>('#usCountryScopeWarn');
           if (scopeWarnEl && caps.requireCountryScope) {
-            const emptyScope = (countryPicker?.getValue().length ?? 0) === 0;
+            const hasFollowedBeat = container.querySelector('.us-notif-beat-chip[aria-pressed="true"]') !== null;
+            const emptyScope = (countryPicker?.getValue().length ?? 0) === 0 && !hasFollowedBeat;
             scopeWarnEl.hidden = !emptyScope || (caps.allowUnscopedDigest && !isRt);
           }
           // The sensitivity hint only applies in realtime mode (where non-critical
@@ -1894,6 +2307,7 @@ export function renderNotificationsSettings(host: NotificationsSettingsHost): No
             void (async () => {
               try {
                 const state = getCurrentAlertRuleFormState();
+                noteRuleSave(state);
                 showRuleSaveResult(await setNotificationConfig({
                   variant: SITE_VARIANT,
                   ...state,
@@ -1901,7 +2315,7 @@ export function renderNotificationsSettings(host: NotificationsSettingsHost): No
                   digestHour: hourEl ? Number(hourEl.value) : 8,
                   digestTimezone: tzEl?.value || detectedTz,
                   ...(snappedSensitivity ? { sensitivity: snappedSensitivity } : {}),
-                }, undefined, flush ? undefined : signal));
+                }, undefined, flush ? undefined : signal), state);
               } catch (err) {
                 if (err instanceof IncompatibleDeliveryError) {
                   const hint = container.querySelector<HTMLElement>('#usSensitivityHint');
@@ -1960,11 +2374,12 @@ export function renderNotificationsSettings(host: NotificationsSettingsHost): No
             // reads from the DOM, which has already been updated by the time
             // the debounce fires, but explicit override avoids any race).
             const state = getCurrentAlertRuleFormState();
+            noteRuleSave(state);
             fireForgetSave(afterRuleSave(saveAlertRules({
               variant: SITE_VARIANT,
               ...state,
               aiDigestEnabled: target.checked,
-            }, signal)).then(showRuleSaveResult), 'save alert rules');
+            }, signal)).then((result) => showRuleSaveResult(result, state)), 'save alert rules');
           }, 500);
           return;
         }
@@ -1999,10 +2414,11 @@ export function renderNotificationsSettings(host: NotificationsSettingsHost): No
             alertRuleDebounceTimer = null;
             // Source from the centralized helper so `countries` flows through.
             const state = getCurrentAlertRuleFormState();
+            noteRuleSave(state);
             fireForgetSave(afterRuleSave(saveAlertRules({
               variant: SITE_VARIANT,
               ...state,
-            }, signal)).then(showRuleSaveResult), 'save alert rules');
+            }, signal)).then((result) => showRuleSaveResult(result, state)), 'save alert rules');
           }, 1000);
         }
       }, { signal });
@@ -2215,7 +2631,7 @@ export function renderNotificationsSettings(host: NotificationsSettingsHost): No
           actionsEl.style.minWidth = '0';
           setTrustedHtml(actionsEl, trustedHtml(`
             <div style="display:flex;flex-direction:column;gap:6px;width:100%">
-              <input type="url" id="usTeamsUrl" placeholder="https://….environment.api.powerplatform.com/powerautomate/…" class="unified-settings-input" style="font-size:12px;width:100%" autocomplete="off">
+              <input type="url" id="usTeamsUrl" placeholder="https://….environment.api.powerplatform.com/powerautomate/…" class="us-notif-url-input" autocomplete="off">
               <div class="us-notif-ch-sub us-notif-ch-sub-wrap">In Teams, open the channel's Workflows, choose "Send webhook alerts to a channel", and paste the webhook URL it gives you.</div>
               <div style="display:flex;gap:6px">
                 <button type="button" class="us-notif-ch-btn us-notif-ch-btn-primary" id="usTeamsSave">Save</button>
@@ -2280,10 +2696,14 @@ export function renderNotificationsSettings(host: NotificationsSettingsHost): No
         if (target.closest('#usConnectWebhook')) {
           const rowEl = target.closest<HTMLElement>('[data-channel-type="webhook"]');
           if (!rowEl) return;
-          setTrustedHtml(rowEl.querySelector('.us-notif-ch-actions')!, trustedHtml(`
+          const actionsEl = rowEl.querySelector<HTMLElement>('.us-notif-ch-actions')!;
+          // Same full-row form as Teams: a narrow actions box clips the placeholder.
+          actionsEl.style.flex = '1 1 100%';
+          actionsEl.style.minWidth = '0';
+          setTrustedHtml(actionsEl, trustedHtml(`
             <div style="display:flex;flex-direction:column;gap:6px;width:100%">
-              <input type="url" id="usWebhookUrl" placeholder="https://hooks.example.com/..." class="unified-settings-input" style="font-size:12px;width:100%">
-              <input type="text" id="usWebhookLabel" placeholder="Label (optional)" class="unified-settings-input" style="font-size:12px;width:100%">
+              <input type="url" id="usWebhookUrl" placeholder="https://hooks.example.com/..." class="us-notif-url-input">
+              <input type="text" id="usWebhookLabel" placeholder="Label (optional)" class="us-notif-url-input">
               <div style="display:flex;gap:6px">
                 <button type="button" class="us-notif-ch-btn us-notif-ch-btn-primary" id="usWebhookSave">Save</button>
                 <button type="button" class="us-notif-ch-btn" id="usWebhookCancel">Cancel</button>

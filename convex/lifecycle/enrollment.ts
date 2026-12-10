@@ -7,7 +7,10 @@ import {
   getLifecycleLaunchCutoffMs,
   isDigestTrialEligible,
 } from "../digestTrials";
-import { normalizeVerifiedEmail } from "./verification";
+import {
+  isIdentityEmailVerifiedWithFallback,
+  normalizeVerifiedEmail,
+} from "./verification";
 
 export const LIFECYCLE_EMAILS_ENABLED_ENV = "LIFECYCLE_EMAILS_ENABLED";
 export const LIFECYCLE_HARD_FLOOR_MS = DEFAULT_LIFECYCLE_LAUNCH_CUTOFF_MS;
@@ -16,7 +19,11 @@ export const D0_SESSION_WINDOW_MS = 24 * 60 * 60 * 1000;
 export const S0_SCHEDULE_DELAY_MS = 60_000;
 
 export type LifecycleCohort = "treatment" | "holdout";
-export type LifecycleD0Action = "trial_started" | "country_followed" | "dismissed";
+export type LifecycleD0Action =
+  | "trial_started"
+  | "country_followed"
+  | "beat_followed"
+  | "dismissed";
 
 export type D0LifecycleState = {
   eligible: boolean;
@@ -50,7 +57,7 @@ function resolveNextD0Action(
   incoming: LifecycleD0Action,
 ): LifecycleD0Action {
   if (incoming === "trial_started" || current === "trial_started") return "trial_started";
-  if (incoming === "country_followed") return "country_followed";
+  if (incoming === "country_followed" || incoming === "beat_followed") return incoming;
   return current ?? "dismissed";
 }
 
@@ -158,7 +165,7 @@ export const getD0LifecycleState = query({
       cohort: enrollment.cohort,
       d0ShownAt: enrollment.d0ShownAt ?? null,
       d0Action: enrollment.d0Action ?? null,
-      emailVerified,
+      emailVerified: isIdentityEmailVerifiedWithFallback(identity, enrollment),
     };
 
     if (enrollment.cohort !== "treatment" || enrollment.d0ShownAt !== undefined) {
@@ -242,6 +249,7 @@ export const markD0Action = mutation({
     action: v.union(
       v.literal("trial_started"),
       v.literal("country_followed"),
+      v.literal("beat_followed"),
       v.literal("dismissed"),
     ),
   },

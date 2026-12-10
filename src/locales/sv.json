@@ -360,78 +360,16 @@
       "skipSetupPro": "Hoppa över installationen: logga in med World Monitor Pro för att använda cloud-data istället för dina egna API-nycklar.",
       "getPro": "Skaffa World Monitor Pro"
     },
-    "countryIntel": {
-      "identifying": "Identifierar land...",
-      "locating": "Hittar region...",
-      "instabilityIndex": "Instabilitetsindex",
-      "protests": "protester",
-      "militaryAircraft": "mil. flygplan",
-      "militaryVessels": "mil. fartyg",
-      "outages": "avbrott",
-      "earthquakes": "jordbävningar",
-      "loadingIndex": "Laddar index...",
-      "loadingMarkets": "Laddar förutsägelsemarknader...",
-      "generatingBrief": "Genererar underrättelseöversikt...",
-      "unavailable": "AI-sammanfattning är inte tillgänglig just nu.",
-      "cached": "cachelagrad",
-      "fresh": "Färsk",
-      "noMarkets": "Inga förutsägande marknader hittades",
-      "predictionMarkets": "Förutsägelsemarknader"
-    },
     "countryBrief": {
-      "components": {
-        "unrest": "Oro",
-        "conflict": "Konflikt",
-        "security": "Militär aktivitet",
-        "information": "Information"
-      },
-      "signals": {
-        "protests": "protester",
-        "militaryAir": "mil. flygplan",
-        "militarySea": "mil. fartyg",
-        "outages": "avbrott",
-        "earthquakes": "jordbävningar",
-        "displaced": "förskjuten",
-        "climate": "Klimatstress",
-        "conflictEvents": "konflikthändelser",
-        "gpsJammingZones": "Navigationsstörzoner",
-        "activeStrikes": "aktiva strejker",
-        "aviationDisruptions": "flygplatsstörningar"
-      },
-      "loadingIndex": "Laddar index...",
-      "identifying": "Identifierar land...",
-      "locating": "Hittar region...",
-      "limitedCoverage": "Begränsad täckning",
-      "instabilityIndex": "Instabilitetsindex",
-      "notTracked": "Inte övervakad — {{country}} finns inte på Country Instability Index nivå-1-listan",
-      "intelBrief": "Underrättelseöversikt",
-      "generatingBrief": "Genererar underrättelseöversikt...",
-      "topNews": "Toppnyheter",
-      "activeSignals": "Aktiva signaler",
-      "timeline": "7-dagars tidslinje",
-      "predictionMarkets": "Förutsägelsemarknader",
-      "loadingMarkets": "Laddar förutsägelsemarknader...",
-      "infrastructure": "Infrastrukturexponering",
-      "briefUnavailable": "AI-sammanfattning är inte tillgänglig just nu.",
-      "cached": "cachelagrad",
-      "fresh": "Färsk",
-      "noMarkets": "Inga förutsägande marknader hittades",
-      "timeAgo": {
-        "m": "{{count}}m sedan",
-        "h": "{{count}}h sedan",
-        "d": "{{count}}d sedan"
-      },
       "infra": {
         "pipeline": "Rörledningar",
         "cable": "Undervattenskablar",
         "datacenter": "Datacenter",
         "base": "Militärbaser",
-        "nuclear": "Närliggande kärnteknisk",
-        "port": "Hamnar"
+        "nuclear": "Närliggande kärnteknisk"
       }
     },
     "story": {
-      "shareTitle": "Dela berättelse",
       "close": "Nära",
       "generating": "Skapar berättelse...",
       "save": "Spara",
@@ -625,7 +563,8 @@
         "storageFacilities": "Lagranläggningar",
         "fuelShortages": "Bränslebrister",
         "liveTankers": "Livepositioner för tankfartyg",
-        "hormuzBypass": "Hormuz-omledning STS"
+        "hormuzBypass": "Hormuz-omledning STS",
+        "aiLabs": "AI-forskningslaboratorier"
       },
       "layersTitle": "Lager",
       "layerSearch": "Sök lager...",
@@ -656,7 +595,6 @@
         "advisory": "Rådgivande",
         "repairShip": "Reparera skepp",
         "internetOutage": "Internetavbrott",
-        "medium": "medel",
         "news": "Nyheter",
         "undisclosed": "Ej avslöjad",
         "stake": "insats",
@@ -830,7 +768,8 @@
           "canadaAlerts": "Provinsiella varningar om allmän säkerhet från Alberta Emergency Alert, B.C. Evacuation Orders and Alerts och SaskAlert",
           "notamAirspace": "Tillfälliga flygbegränsningar och begränsat, farligt och förbjudet luftrum från FAA NOTAMs, gäller nu eller börjar inom 24 timmar",
           "no2Activity": "Riktning för NO2-aktivitet från Sentinel-5P för 167 länder och 32 industrikluster: det senaste 56-dagarsfönstret mot samma datum tidigare år, efter ett dödband på 10 %. Innehåller modifierade Copernicus Sentinel-data.",
-          "reservoirLevels": "Vattenytans nivå i strategiska magasin och sjöar från NASA:s satellitlidar ICESat-2, jämfört med den vanliga nivån för månaden. NASA publicerar varje passage ungefär två månader efter mätningen."
+          "reservoirLevels": "Vattenytans nivå i strategiska magasin och sjöar från NASA:s satellitlidar ICESat-2, jämfört med den vanliga nivån för månaden. NASA publicerar varje passage ungefär två månader efter mätningen.",
+          "techAILabs": "AI-forskningslaboratorier inom näringslivet, universitet, regering och ideella organisationer"
         },
         "notes": {
           "timeAffects": "Påverkar: Jordbävningar, väder, protester, avbrott"
@@ -942,9 +881,6 @@
       "translationUnavailable": "Översättning är inte tillgänglig. Kontrollera inställningarna för din AI-leverantör och försök igen."
     },
     "countryBrief": {
-      "shareStory": "Dela berättelse",
-      "printPdf": "Skriv ut / PDF",
-      "exportData": "Exportera data",
       "moreActions": "Fler åtgärder",
       "shareLink": "Dela länk",
       "sources": {
@@ -976,7 +912,6 @@
       "vsUsual": "jämfört med normalt",
       "title": "Pentagons pizzaindex",
       "tensionsTitle": "Geopolitiska spänningar",
-      "tensionsSource": "Spänningar: World Monitor utifrån GDELT-händelser",
       "insufficientData": "Otillräckliga data",
       "evidenceStrikes": "Rapporterade attacker på 3 dagar ({{countries}}): {{value}}",
       "evidenceAirports": "Störda flygplatser: {{value}}",
@@ -989,15 +924,10 @@
       "evidenceSanctions": "Nya amerikanska sanktioner denna vecka ({{country}}): {{value}}",
       "evidenceUsual": "(normalt {{value}})",
       "pizzaUnavailable": "Pizzeriornas aktivitet är inte tillgänglig",
-      "source": "Källa:",
       "defcon": "DEFCON {{level}}",
       "updated": "Uppdaterad {{timeAgo}}",
       "statusClosed": "STÄNGD",
       "statusSpike": "TOPP",
-      "statusHigh": "HÖG",
-      "statusElevated": "FÖRHÖJD",
-      "statusNominal": "NORMAL",
-      "statusQuiet": "LUGN",
       "justNow": "just nu",
       "minutesAgo": "{{m}}m sedan",
       "hoursAgo": "{{h}}h sedan",
@@ -1198,7 +1128,6 @@
       "noIndicatorData": "Ingen indikatördata ännu - Federal Reserve Economic Data kan laddas",
       "in": "i",
       "indicators": "Indikatorer",
-      "gov": "Reg.",
       "noSpending": "Inga nya statliga utmärkelser",
       "awards": "utmärkelser",
       "centralBanks": "Centralbanker",
@@ -1315,7 +1244,6 @@
       "latestChange": "Senaste förändring",
       "accelerating": "Accelererar",
       "inDays": "på {{days}} dagar",
-      "crossBorderNote": "UNHCR:s driftdataportal: människor som korsade gränser i varje kris, från de senaste landsrapporterna. Situationer överlappar varandra, så de läggs inte till tillsammans.",
       "last7And30": "Senaste 7 / 30 dagarna",
       "staleReport": "Inaktuell rapport",
       "reported": "Antal",
@@ -1350,7 +1278,6 @@
     },
     "cii": {
       "infoTooltip": "<strong>Metodik</strong><ul><li><strong>U</strong>nrest: civila störningar och protester</li><li><strong>C</strong>konflikt: väpnad konfliktintensitet</li><li><strong>S</strong>kurv: militärflyg territorium</li><li><strong>I</strong>information: nyhetshastighet och brännpunktskorrelation</li><li>Hotspot-närhetsförstärkning (strategiska platser)</li></ul><em>U:C:S:I-värden visar komponentpoäng för komponentavkänningar för 7__punkter.__PH korrekt poängsättning.",
-      "noSignals": "Inga instabilitetssignaler upptäckta",
       "_methodologyLink_translatorNote": "TRANSLATION TODO (#3725): localize methodologyLink. English value is shipped to every locale as a stop-gap so the methodology link is present in all languages. Safe to translate independently of infoTooltip — the two render as a single tooltip via concatenation in CIIPanel.ts.",
       "methodologyLink": "Inkluderar per-land-baseline + händelsemultiplikator — se /docs/methodology/cii-risk-scores för den publicerade tabellen",
       "sectionFollowing": "Följer",
@@ -1419,7 +1346,6 @@
       "divested": "Avyttrad",
       "asset": "Tillgång",
       "country": "Land",
-      "sector": "Sektor",
       "investment": "Investering",
       "year": "År",
       "noMatch": "Inga investeringar matchar filtren",
@@ -1459,8 +1385,7 @@
       "noRisks": "Inga betydande risker upptäckta",
       "levels": {
         "high": "Hög",
-        "medium": "Måttlig",
-        "low": "Låg"
+        "medium": "Måttlig"
       },
       "trend": "Trend",
       "trends": {
@@ -1468,17 +1393,7 @@
         "deEscalating": "Avtrappande",
         "stable": "Stabil"
       },
-      "insufficientData": "Otillräckliga data",
-      "unableToAssess": "Kan inte bedöma risknivån.",
-      "enableDataSources": "Aktivera datakällor för att börja övervaka.",
-      "requiredDataSources": "Nödvändiga datakällor",
-      "optionalSources": "Valfria källor",
-      "enableCoreFeeds": "Aktivera kärnflöden",
-      "waitingForData": "Väntar på data...",
       "refresh": "Uppdatera",
-      "learningMode": "Inlärningsläge - {{minutes}} min tills tillförlitlig",
-      "noData": "inga data",
-      "enable": "Aktivera",
       "convergenceMetric": "Konvergens",
       "topCiiScore": "Högsta landinstabilitetspoäng",
       "infraEvents": "Infrastrukturhändelser",
@@ -1550,7 +1465,6 @@
       "frameworkNote": "Gäller endast för analys som genererats av klient",
       "loadingServerInsights": "Laddar serverinsikter...",
       "usingCachedBrief": "Använder cachad sammanfattning...",
-      "multiPerspectiveAnalysis": "Flerperspektivanalys...",
       "generatingBriefSub": "Genererar sammanfattning: {{msg}}",
       "breakingConfirmed": "SENASTE & BEKRÄFTAD",
       "multiSource": "Flera källor",
@@ -1704,31 +1618,6 @@
       },
       "infoTooltip": "<strong>Tjänstestatus</strong> Driftstatus i realtid för stora molnplattformar, finansiell infrastruktur och kritiska internettjänster. Källa: officiella statussidor (AWS, Azure, GCP, Cloudflare, börser). Incidenter kan indikera bredare störningshändelser."
     },
-    "verification": {
-      "title": "Checklista för informationsverifiering",
-      "hint": "Baserad på Bellingcats OSH-ramverk",
-      "verdicts": {
-        "verified": "VERIFIERAD",
-        "likely": "TROLIGEN ÄKTA",
-        "uncertain": "OSÄKER",
-        "unreliable": "OPÅLITLIG"
-      },
-      "notesTitle": "Verifieringsanteckningar",
-      "noNotes": "Inga anteckningar",
-      "addNotePlaceholder": "Lägg till verifieringsanteckning...",
-      "add": "Lägg till",
-      "resetChecklist": "Återställ checklistan",
-      "checks": {
-        "recency": "Aktuell tidsstämpel bekräftad",
-        "geolocation": "Plats verifierad",
-        "source": "Primärkälla identifierad",
-        "crossref": "Jämförd med andra källor",
-        "noAi": "Inga spår av AI-generering",
-        "noRecrop": "Inte återanvänt/gammalt material",
-        "metadata": "Metadata verifierade",
-        "context": "Kontext fastställd"
-      }
-    },
     "liveNews": {
       "audioUnavailable": "Ljud är inte tillgängligt",
       "notLive": "{{name}} sänder inte live just nu",
@@ -1812,32 +1701,14 @@
       "viewPanel": "Visa relaterad panel"
     },
     "giving": {
-      "activityIndex": "Aktivitetsindex",
-      "cafIndex": "CAF-index",
       "candidGrants": "Candid-bidrag",
-      "category": "Kategori",
-      "cryptoDaily": "Krypto dagligen",
-      "dailyInflow": "24h inflöde",
-      "dailyVol": "Daglig vol.",
-      "dataLag": "Datafördröjning",
-      "estDailyFlow": "Ber. dagligt flöde",
-      "freshness": "Data",
-      "infoTooltip": "<strong>Globalt givmildhetsaktivitetsindex</strong> Sammansatt index som spårar personlig givmildhet via crowdfundingplattformar och kryptoplånböcker.<ul><li><strong>Plattformar</strong>: GoFundMe, GlobalGiving, JustGiving kampanjurval</li><li><strong>Krypto</strong>: On-chain inbetalningar till välgörenhetsplånböcker (Endaoment, Giving Block)</li><li><strong>Institutionell</strong>: OECD ODA, CAF World Giving Index, Candid-bidrag</li></ul>Indexet är riktningsvisande (inte exakta belopp). Kombinerar live-urval med publicerade årsrapporter.",
       "oecdOda": "OECD:s officiella utvecklingsbistånd",
-      "ofTotal": "% av totalt",
       "platform": "Plattform",
-      "share": "Andel",
       "tabs": {
         "categories": "Kategorier",
-        "crypto": "Krypto",
         "institutional": "Institutionell",
         "platforms": "Plattformar"
       },
-      "topReceivers": "Största mottagare",
-      "trend": "Trend",
-      "trending": "TREND",
-      "velocity": "Hastighet",
-      "wallets": "Plånböcker",
       "benchmarkTitle": "Globala givande-riktmärken",
       "benchmarkInfoTooltip": "<strong>Globala givande-riktmärken</strong> Publicerade plattforms- och institutionsanspråk med källperioder och verifieringsstatus. Annualiserade siffror är uppskattningar, inte liveaktivitet.",
       "status": {
@@ -1898,7 +1769,20 @@
       "productionProLocked": "Uppgradera till PRO för gruv- och raffinaderiländsandelar med koncentration (producentkoncentrationsindex) per steg.",
       "partialTransitCoverage": "Transitdata otillgänglig: {{names}}",
       "oilPipelinesUnavailable": "Data om oljeledningar är inte tillgängliga",
-      "gasPipelinesUnavailable": "Data om gasledningar är inte tillgängliga"
+      "gasPipelinesUnavailable": "Data om gasledningar är inte tillgängliga",
+      "factWarning": "Varning",
+      "factTraffic": "Trafik vs normalt",
+      "factCoverage": "Användbar täckning",
+      "warningsUnavailable": "Varningar inte tillgängliga",
+      "transitCountUnavailable": "Antal transiteringar inte tillgängligt",
+      "coverageTimeUnavailable": "Täckningstid inte tillgänglig",
+      "partialCoverage": "partiell täckning",
+      "avg7dVsBaseline": "7d snitt {{avg}}/dag vs baslinje {{baseline}}/dag",
+      "baselinePerDay": "baslinje {{baseline}}/dag",
+      "flowVsNormal": "~{{current}} mb/d ({{pct}}% av {{baseline}} mb/d normalt)",
+      "coverageTransits": "transiteringar {{date}}",
+      "coverageFlow": "flöde {{date}}",
+      "coverageStatus": "status {{date}}"
     },
     "positiveNewsFeed": {
       "noStories": "Inga berättelser i denna kategori ännu"
@@ -2011,7 +1895,6 @@
       "noCarrierData": "Ingen flygbolalsdata ännu.",
       "noTrackingData": "Ingen spårningsdata för flygplan.",
       "noNews": "Inga flygnyheter.",
-      "enterRoute": "Ange rutt och sök efter priser.",
       "searchFlights": "Sök flyg",
       "bestDates": "Bästa datum",
       "enterRouteAndDate": "Ange en rutt och ett datum för att söka",
@@ -2201,7 +2084,6 @@
     },
     "energyComplex": {
       "noData": "Energidata är tillfälligt otillgänglig - försöker igen",
-      "liveTape": "Direktfeed",
       "liveTapeSource": "Marknadsnoteringar",
       "infoTooltip": "<strong>Energikomplex</strong> Fysiska och handelbara energisignaler på ett ställe:<ul><li><strong>US Energy Information Administration-mätare</strong>: WTI, Brent, amerikansk produktion och behållningar</li><li><strong>Livetape</strong>: Handelbara energipriser som råolja och naturgas</li><li><strong>Syfte</strong>: Separera fysisk energistress från bredare makro- och råvarupaneler</li></ul>",
       "marketTape": "Marknadsnoteringar",
@@ -2359,6 +2241,7 @@
       "infoTooltip": "<strong>Sektorkarta</strong> S&P 500-sektorprestanda i en överblick. Färgintensitet återspeglar storleken på den dagliga förändringen. Grön = vinster, Röd = förluster."
     },
     "fuelPrices": {
+      "unit": "US-dollar/l",
       "infoTooltip": "<strong>Fuel Prices</strong> Detaljhandelspriser för bensin och diesel i 30+ länder, normaliserat till USD/liter för jämförelse. Priser kommer från officiella statliga öppna datakällor och uppdateras veckovis. Billigaste och dyraste länder är markerade. Veckovis förändring visas när tidigare veckas data är tillgänglig.",
       "countries": "länder",
       "observedStale": "{{date}}, {{days}} dagar gammal",
@@ -2418,7 +2301,7 @@
       "tagline": "plus WM Analyst, varningsregler och MCP för Claude",
       "cta": "Uppgradera till Pro →",
       "dismiss": "Stäng",
-      "promoBadge": "Black Friday",
+      "promoBadge": "Förlängd Black Friday",
       "promoHeadline": "{{savings}}% rabatt på Pro första året",
       "promoTagline": "{{perMonth}} per månad istället för {{monthly}}, faktureras årligen. Avbryt när som helst. Slutar {{date}}.",
       "promoHeadlineYearlyOnly": "{{percent}}% rabatt på Pro Yearly första året",
@@ -3178,7 +3061,12 @@
       "gateDescription": "Landsbevakning ingår i Pro. Se hur medier i varje land bevakade vilket land som helst, och varifrån bevakning saknades.",
       "noOutletFromRegion": "Inget medium från {{region}} bevakade {{country}} under perioden.",
       "intlOrganisations": "Internationella organisationer",
-      "checkingPlan": "Kontrollerar din plan…"
+      "checkingPlan": "Kontrollerar din plan…",
+      "storyMethodSharedWording": "\"Samma formulering\" visar fem eller fler ord i följd som rubriker från olika redaktioner har gemensamt. Det är byråtext när Reuters, AP eller AFP också använde orden, eller när en rubrik anger en av dem som källa. En träff visar att orden är desamma, inte varför.",
+      "sameWording": "Samma formulering",
+      "sameWordingWire": "Byråtext, medier: {{count}}",
+      "sameWordingUnrelated": "Orelaterade medier: {{count}}",
+      "audienceDiaspora": "Diasporapublik"
     },
     "widgetBuilder": {
       "loadFailed": "Det gick inte att öppna Widgetbyggaren. Ladda om sidan och försök igen."
@@ -3442,7 +3330,6 @@
     "fatalities": "DÖDSFALL",
     "actors": "AKTÖRER",
     "near": "Nära",
-    "moreEvents": "fler händelser",
     "monitoring": "Övervakning",
     "viewUSGS": "Visa på USGS",
     "viewNRCan": "Visa på Earthquakes Canada",
@@ -4194,6 +4081,20 @@
       "high": "Hög aktivitet",
       "elevated": "Förhöjd aktivitet",
       "recent": "Senaste omnämnanden"
+    },
+    "aiLab": {
+      "types": {
+        "corporate": "FÖRETAG",
+        "academic": "AKADEMISK",
+        "government": "STATLIG",
+        "nonprofit": "IDEELL",
+        "industry": "INDUSTRI",
+        "researchInstitute": "FORSKNINGSINSTITUT"
+      },
+      "founded": "GRUNDAD",
+      "parent": "MODERORGANISATION",
+      "focusAreas": "FOKUSOMRÅDEN",
+      "labsCount": "{{count}} LABB"
     }
   },
   "signals": {
@@ -4282,8 +4183,6 @@
     "indexFell": "Instabilitetsindex sjönk fran {{from}} till {{to}} ({{change}}). Drivkraft: {{driver}}",
     "geoAlert": "Geografiskt larm: {{location}}",
     "cascadeAlert": "Infrastrukturkaskadlarm",
-    "infraAlert": "Infrastrukturlarm: {{name}}",
-    "countriesAffected": "{{count}} lander berörda, högsta paverkan: {{impact}}",
     "alert": "Larm: {{location}}",
     "multipleRegions": "Flera regioner",
     "trending": "\"{{term}}\" trending - {{count}} omnamnanden pa {{hours}}h",
@@ -4358,7 +4257,6 @@
     "exportCsv": "Exportera CSV",
     "exportJson": "Exportera JSON",
     "exportData": "Exportera data",
-    "exportImage": "Exportera bild",
     "exportPdf": "Exportera PDF",
     "unrest": "Oroligheter",
     "conflict": "Konflikt",
@@ -4707,7 +4605,6 @@
       "help": "Frysta v1 bevispoäng för livsmedel, energi, demografi, teknik och försvar. Expandera en rad för att inspektera indata, källhärledning och anledningar till saknad data.",
       "loading": "Läser in femfaktorspoängbordet…",
       "unavailable": "Femfaktorspoängbordet är inte tillgängligt.",
-      "proLocked": "Upgradera till PRO för femfaktorsresilienspoängbordet",
       "insufficient": "Ofullständig data",
       "notAvailable": "Inte tillgängligt",
       "noEvidence": "Inget bevis är tillgängligt för denna pelare.",
@@ -4804,9 +4701,6 @@
   },
   "preferences": {
     "display": "Visning",
-    "intelligence": "Intelligens",
-    "media": "Media",
-    "panels": "Paneler",
     "dataAndCommunity": "Data & Gemenskap",
     "theme": "Tema",
     "themeDesc": "Automatiskt följer systeminställningar.",
@@ -4864,7 +4758,9 @@
         "lapsed": "Kontots Pro-plan är inte aktiv.",
         "unavailable": "Kunde inte nå World Monitor för att verifiera denna nyckel. Försök igen senare."
       }
-    }
+    },
+    "productAnalytics": "Produktanalys",
+    "productAnalyticsDesc": "Registrera sidvisningar och funktionsanvändning så att vi kan se vad som fungerar. När du är inloggad innehåller händelser ditt konto-ID och plan. Stäng av detta för att stoppa all produktanalys; ett inloggat konto behåller valet på varje enhet."
   },
   "contextMenu": {
     "openCountryBrief": "Öppna landsöversikt",
@@ -4956,8 +4852,6 @@
     "features": {
       "orefSirens1": "Varningar om missiler och raketer från Israel i realtid",
       "orefSirens2": "Sirenzoner med hotklassificering",
-      "telegramIntel1": "Kurerad Telegram-underrättelseinformation från öppna källor",
-      "telegramIntel2": "Uppdateringar om konflikter och geopolitik nästan i realtid",
       "xIntel1": "Curated public news accounts on X",
       "xIntel2": "API-fresh posts with official permalinks"
     }
@@ -5350,6 +5244,22 @@
           "2": "Status för dataaktualitet",
           "3": "Underrättelseöversikt"
         }
+      },
+      "fires": {
+        "category": "Naturhändelser",
+        "purpose": "Visar aktiva satellitbaserade värmeanomalier och branddetektioner för att upptäcka större bränder, industrifacklor och bränder nära konfliktområden.",
+        "source": "Satellitvärmedetektioner från NASA FIRMS kombinerade med kanadensiska CWFIS- och BC-brandflöden via tjänsten seed-fire-detections.",
+        "freshness": "Uppdateras var 10:e minut från NASA FIRMS och brandmyndigheter; enskilda satellitpassager släpar efter från minuter till några timmar.",
+        "confidence": "Detektioner med hög FRP är tillförlitliga värmesignaler, men satelliter skiljer utan lokal kontext inte skogsbrand från jordbruksbränning eller industrifackla.",
+        "limitations": {
+          "0": "Kartan begränsar visade detektioner till 500 per uppdatering; lagerraden visar visade/totalt vid avkortning.",
+          "1": "Tät molnighet, rök eller luckor mellan satellitpassager kan fördröja eller dölja aktiva bränder."
+        },
+        "related": {
+          "0": "Lagret Naturhändelser",
+          "1": "Lagret Vädervarningar",
+          "2": "Lagret Klimatanomalier"
+        }
       }
     },
     "fallback": {
@@ -5636,7 +5546,8 @@
       "agoHours": "för {{count}} h sedan",
       "agoDays": "för {{count}} d sedan",
       "clear": "Klart",
-      "clouded": "Moln {{pct}}%",
+      "cloudAtPoint": "Moln vid punkt",
+      "sceneCloud": "Scenens molntäcke {{pct}}%",
       "tabImage": "Scen",
       "tabChange": "Jämför",
       "metaAcquired": "Tagen",
@@ -5646,7 +5557,9 @@
       "metaScene": "Moln i scenen",
       "metaSun": "Solhöjd",
       "showCloudy": "Inkludera molniga datum ({{count}})",
-      "eventMark": "Händelse {{date}}"
+      "eventMark": "Händelse {{date}}",
+      "reportAnchor": "Förankrat i första rapporten · {{date}}",
+      "reportMark": "Första rapporten {{date}}"
     },
     "timelapse": {},
     "passDetail": {
@@ -5780,7 +5693,7 @@
       "change": "Ändra plats",
       "showUtc": "UTC",
       "showLocal": "Lokal tid",
-      "alert": "Meddela före varje öppen passage över punkten och vid varje ny molnfri bild.",
+      "alert": "Meddela vid avbildningsfönster och bekräftade förändringar.",
       "alertCta": "Ställ in avisering · Pro",
       "height": {
         "collapsed": "Panelen hopfälld. Expandera till halv höjd",
@@ -5868,7 +5781,7 @@
       "clouded": "Moln vid punkt · {{pct}}%",
       "cloudShadow": "Skugga vid punkt",
       "spotNotChecked": "Punktmoln okänt",
-      "sceneCloud": "Scen {{pct}}% moln · punkt okänd",
+      "sceneCloud": "Scenens molntäcke {{pct}}% · punkt okänd",
       "radar": "Radar · opåverkad av moln"
     },
     "tile": {
@@ -5886,17 +5799,29 @@
       "latest": "Senaste bild",
       "nextPass": "Nästa överflygning",
       "noImage": "Ingen ny bild hittades",
+      "noGeostationary": "Ingen geostationär bild kring denna varning",
       "noPass": "Ingen överflygning inom 72 timmar",
       "openEvidence": "Öppna bevis",
       "compareEvent": "Före / efter",
       "compareEventLocked": "Före / efter · Pro",
+      "compareReport": "Bilder kring rapportdatumet",
+      "compareReportLocked": "Bilder kring rapportdatumet · Pro",
       "compareSearching": "Söker bilder före och efter {{date}}…",
       "compareNoAfter": "Ingen klar bild sedan {{date}} ännu.",
+      "predatesEvent": "Tagen innan händelsen började den {{date}}",
       "compareNoAfterWindow": "Ingen klar bild under de {{days}} dagarna efter {{date}}.",
       "compareNoBefore": "Ingen klar bild före {{date}} i arkivperioden.",
       "compareFailed": "Arkivsökningen misslyckades. Försök igen.",
       "imageAlt": "Satellitvy från {{source}}",
       "unavailable": "Satellitbilderna kunde inte läsas in.",
+      "evidenceWildfires": "Optisk och radarbaserad brandutbredning",
+      "evidenceFloods": "Radarutbredning av vatten (ser genom moln)",
+      "evidenceFloodsOptical": "Optisk vattenutbredning (radar ej tillgänglig)",
+      "evidenceStorms": "Geostationär väderbild kring varningstiden",
+      "evidenceVolcanoes": "Optisk ask-, lava- och brandutbredning",
+      "evidenceVolcanoesRadar": "Radarytförändring (optik skymd)",
+      "evidenceLandslides": "Optisk ytförändring",
+      "evidenceLandslidesRadar": "Radarsläntförändring (optik skymd)",
       "fire": {
         "title": "Upptäckning av satellielbränder",
         "detected": "Upptäckt",
@@ -5917,7 +5842,9 @@
         "mosaicNoLayer": "Ingen daglig mosaik är tillgänglig för denna satellit.",
         "mosaicUnavailable": "Den dagliga mosaiken laddades inte.",
         "mosaicAlt": "NASA GIBS {{source}} daglig mosaik för {{date}}"
-      }
+      },
+      "startTerminal": "Startterminal",
+      "endTerminal": "Slutterminal"
     },
     "site": {
       "heading": "Övervakad plats",
@@ -6115,7 +6042,6 @@
           "confirmTurnOff": "Slå av inloggning från Claude? Medlemmar som redan loggat in behåller åtkomst i upp till en timme.",
           "errors": {
             "invalid": "Ange en Claude-utfärdar-URL i formatet https://identity.anthropic.com/issuers/<issuer-id>.",
-            "inUse": "Ett annat World Monitor-konto litar redan på denna utfärdare. Kontakta support.",
             "limit": "Det här kontot litar redan på maximalt 10 utfärdare. Ta bort en först.",
             "failed": "Kunde inte uppdatera inloggning från Claude. Försök igen.",
             "loadFailed": "Kunde inte läsa in inställningarna för inloggning från Claude."
@@ -6150,7 +6076,16 @@
         "failedBody": "Vi kunde inte bekräfta bytet. Kontrollera din plan i faktureringsportalen innan du försöker igen, eller mejla support@worldmonitor.app.",
         "accountChangedTitle": "Kontot har bytts",
         "accountChangedBody": "Du bytte konto efter den här prisuppgiften. Starta bytet igen från det konto som du vill flytta till Pro Yearly.",
-        "unavailable": "Vi kan inte räkna ut priset för bytet just nu. Försök igen om några minuter, eller mejla support@worldmonitor.app."
+        "unavailable": "Vi kan inte räkna ut priset för bytet just nu. Försök igen om några minuter, eller mejla support@worldmonitor.app.",
+        "declinedTitle": "Betalningen nekades",
+        "declinedBody": "Din betalning nekades och din plan har inte ändrats. Uppdatera din betalningsmetod i faktureringsportalen och försök sedan igen."
+      },
+      "dataExport": {
+        "heading": "Dina data",
+        "desc": "Ladda ned en JSON-kopia av de data som det här kontot lagrar: profil, inställningar, aviseringar, nycklar (utan hemligheter), fakturahistorik och e-posthistorik.",
+        "button": "Ladda ned mina data",
+        "preparing": "Förbereder nedladdning…",
+        "failed": "Nedladdningen misslyckades. Försök igen eller kontakta support från ditt kontos e-postadress."
       }
     },
     "keywords": {

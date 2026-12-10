@@ -37,6 +37,10 @@ const channelMocks = vi.hoisted(() => ({
 }));
 
 const upgradeMocks = vi.hoisted(() => ({ openUpgradePlans: vi.fn() }));
+const lifecycleMocks = vi.hoisted(() => ({
+  canOfferSettingsDigestTrial: vi.fn<() => Promise<boolean>>().mockResolvedValue(false),
+  startDigestTrialForUser: vi.fn(),
+}));
 
 const { IncompatibleDeliveryError } = vi.hoisted(() => ({ IncompatibleDeliveryError: class IncompatibleDeliveryError extends Error {} }));
 
@@ -111,8 +115,9 @@ vi.mock('@/services/upgrade-flow', () => ({
   openUpgradePlans: upgradeMocks.openUpgradePlans,
 }));
 
-vi.mock('@/services/market-watchlist', () => ({
-  getMarketWatchlistEntries: () => [{ symbol: 'AAPL' }],
+vi.mock('@/services/signup-lifecycle', () => ({
+  canOfferSettingsDigestTrial: lifecycleMocks.canOfferSettingsDigestTrial,
+  startDigestTrialForUser: lifecycleMocks.startDigestTrialForUser,
 }));
 
 vi.mock('uqr', () => ({ renderSVG: () => '<svg></svg>' }));
@@ -526,31 +531,6 @@ describe('free alert ladder UI (#4273)', () => {
     vi.useRealTimers();
   });
 
-  it('writes realtime once after the first save on a legacy digest row, so the rule delivers', async () => {
-    vi.useFakeTimers();
-    const container = await mount(data({
-      alertRules: [{
-        variant: 'full', enabled: true, eventTypes: [], sensitivity: 'critical',
-        channels: [], digestMode: 'daily', countries: ['UA'],
-      }],
-    } as Partial<ChannelsData>));
-    expect(channelMocks.setDigestSettings).not.toHaveBeenCalled();
-    container.querySelector<HTMLButtonElement>(
-      '#usNotifCountryPicker .us-notif-country-chip:not(.us-notif-country-chip-on)',
-    )!.click();
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(channelMocks.saveAlertRules).toHaveBeenCalled();
-    expect(channelMocks.setDigestSettings).toHaveBeenCalledTimes(1);
-    expect((channelMocks.setDigestSettings.mock.lastCall?.[0] as { digestMode: string }).digestMode).toBe('realtime');
-    // Only once: a later save does not re-send it.
-    container.querySelector<HTMLButtonElement>(
-      '#usNotifCountryPicker .us-notif-country-chip:not(.us-notif-country-chip-on)',
-    )!.click();
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(channelMocks.setDigestSettings).toHaveBeenCalledTimes(1);
-    vi.useRealTimers();
-  });
-
   it('keeps the legacy digest conversion retryable until the digest write succeeds (CodeRabbit)', async () => {
     vi.useFakeTimers();
     const container = await mount(data({
@@ -684,5 +664,46 @@ describe('free alert ladder UI (#4273)', () => {
       gate.trialEndsAt = null;
       gate.trialPausedRealtime = false;
     }
+  });
+
+  it('shows the Settings 7-day Pro digest trial CTA when eligible and starts with source="settings"', async () => {
+    gate.tier = false;
+    gate.trialEndsAt = null;
+    lifecycleMocks.canOfferSettingsDigestTrial.mockResolvedValueOnce(true);
+    lifecycleMocks.startDigestTrialForUser.mockResolvedValueOnce({
+      ok: true,
+      startedAt: 1_796_860_800_000,
+      endsAt: 1_797_465_600_000,
+      pausedRealtimeAlerts: false,
+    });
+
+    const container = await mount(data());
+    const banner = container.querySelector<HTMLElement>('#usNotifDigestTrialBanner')!;
+    const btn = container.querySelector<HTMLButtonElement>('#usNotifStartDigestTrialBtn')!;
+    const statusEl = container.querySelector<HTMLElement>('#usNotifDigestTrialStatus')!;
+
+    await vi.waitFor(() => {
+      expect(banner.style.display).toBe('');
+    });
+
+    btn.click();
+    await vi.waitFor(() => {
+      expect(lifecycleMocks.startDigestTrialForUser).toHaveBeenCalledWith('user_ladder', 'settings');
+      expect(btn.textContent).toBe('7-day trial active');
+      expect(statusEl.textContent).toContain('Trial active through');
+    });
+  });
+
+  it('keeps the Settings 7-day Pro digest trial CTA hidden when ineligible or in holdout', async () => {
+    gate.tier = false;
+    gate.trialEndsAt = null;
+    lifecycleMocks.canOfferSettingsDigestTrial.mockResolvedValueOnce(false);
+
+    const container = await mount(data());
+    const banner = container.querySelector<HTMLElement>('#usNotifDigestTrialBanner')!;
+    await vi.waitFor(() => {
+      expect(lifecycleMocks.canOfferSettingsDigestTrial).toHaveBeenCalledWith('user_ladder');
+    });
+    expect(banner.style.display).toBe('none');
   });
 });

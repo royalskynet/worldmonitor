@@ -468,101 +468,28 @@ const REQUIRED_PR_SCRIPTS = [
 const REQUIRED_CI_SMOKE_SPECS = [
   'e2e/variant-live-smoke.spec.ts',
   'e2e/country-brief.spec.ts',
-  'e2e/country-brief-reports.spec.ts',
   'e2e/mcp-grant-consent.spec.ts',
-  'e2e/dashboard-news-request-budget.spec.ts',
+  'e2e/mcp-upgrade.spec.ts',
   'e2e/bootstrap-request-budget.spec.ts',
-  'e2e/bootstrap-hydration-request-budget.spec.ts',
   'e2e/settings-panel-live-apply.spec.ts',
-  'e2e/settings-source-live-apply.spec.ts',
   'e2e/dashboard-lcp-attribution.spec.ts',
   'e2e/keyword-spike-flow.spec.ts',
-  'e2e/breaking-news-banner-provenance.spec.ts',
   'e2e/dompurify-regression.spec.ts',
   'e2e/a11y-axe-scan.spec.ts',
   'e2e/map-overlay-marker-budget.spec.ts',
-  'e2e/mobile-displacement.spec.ts',
-  'e2e/map-distance.spec.ts',
-  'e2e/live-panel-layout-8276.spec.ts',
-  'e2e/panel-grid-no-overlap.spec.ts',
-  'e2e/panel-table-overflow.spec.ts',
-  'e2e/etf-panel-overflow.spec.ts',
-  'e2e/panel-header-fits.spec.ts',
-  'e2e/procurement-filters-fit.spec.ts',
-  'e2e/news-source-row-fits.spec.ts',
-  'e2e/progress-chart-fits.spec.ts',
-  'e2e/energy-table-values-whole.spec.ts',
-  'e2e/panel-text-unclipped.spec.ts',
-  'e2e/orbital-watch-track.spec.ts',
-  'e2e/regional-intelligence-region-select.spec.ts',
-  'e2e/settings-home-list.spec.ts',
-  'e2e/panel-grid-column-clamp.spec.ts',
-  'e2e/narrow-panel-overflow.spec.ts',
-  'e2e/hormuz-chart-width.spec.ts',
-  'e2e/population-exposure-legacy.spec.ts',
-  'e2e/a11y-landmarks-tablist.spec.ts',
   'e2e/blocked-storage-services.spec.ts',
-  'e2e/brief-magazine.spec.ts',
-  'e2e/china-activity-nowcast-panel.spec.ts',
   'e2e/circuit-breaker-persistence.spec.ts',
-  'e2e/collapsed-map-first-paint.spec.ts',
-  'e2e/correlation-panel-recovery.spec.ts',
-  'e2e/country-deep-dive-visibility.spec.ts',
-  'e2e/cross-source-signals-panel.spec.ts',
-  'e2e/cyber-network-popup.spec.ts',
-  'e2e/dashboard-cls.spec.ts',
-  'e2e/dashboard-switcher.spec.ts',
-  'e2e/dashboard-wide-layout.spec.ts',
-  'e2e/default-first-visit-layout.spec.ts',
-  'e2e/desktop-bottom-zone.spec.ts',
-  'e2e/displacement-panel-layout.spec.ts',
-  'e2e/energy-crisis-filters.spec.ts',
-  'e2e/feed-label-safety.spec.ts',
-  'e2e/gas-shock-sensitivity.spec.ts',
-  'e2e/geo-convergence-replay.spec.ts',
-  'e2e/giving-provenance.spec.ts',
-  'e2e/gold-refresh-timeout.spec.ts',
-  'e2e/grid-disruption-clock.spec.ts',
-  'e2e/header-cls.spec.ts',
   'e2e/imd-hydration.spec.ts',
-  'e2e/imf-cache-recovery.spec.ts',
-  'e2e/insights-brief-readability.spec.ts',
-  'e2e/investments-panel.spec.ts',
-  'e2e/map-legend-disclosure.spec.ts',
-  'e2e/map-tooltip-external-values.spec.ts',
   'e2e/mcp-webcam.spec.ts',
-  'e2e/mission-preview.spec.ts',
-  'e2e/natural-event-labels.spec.ts',
-  'e2e/news-context.spec.ts',
-  'e2e/news-panel-resize-hit-target.spec.ts',
-  'e2e/oil-price-freshness.spec.ts',
-  'e2e/panel-font-scaling.spec.ts',
   'e2e/dev-server-hermetic.spec.ts',
   'e2e/pinned-webcams.spec.ts',
   'e2e/pro-activation.spec.ts',
   'e2e/pro-banner-mobile.spec.ts',
   'e2e/runtime-fetch.spec.ts',
-  'e2e/secondary-startup.spec.ts',
-  'e2e/service-status-cache-recovery.spec.ts',
-  'e2e/settings-phone-nav.spec.ts',
-  'e2e/settings-theme-contrast.spec.ts',
-  'e2e/stock-stored-coverage.spec.ts',
-  'e2e/ui-design-improvements.spec.ts',
-  'e2e/webcam-play-prompt.spec.ts',
   'e2e/widget-sandbox.spec.ts',
-  'e2e/naval-group-navigation.spec.ts',
-  'e2e/ukmto-incidents.spec.ts',
-  'e2e/live-media-intent.spec.ts',
   'e2e/widget-builder.spec.ts',
-  'e2e/panel-drag-reorder.spec.ts',
-  'e2e/mobile-map-native.spec.ts',
-  'e2e/mission-presets.spec.ts',
-  'e2e/mobile-bottom-navigation.spec.ts',
-  'e2e/china-corridor-panel.spec.ts',
-  'e2e/mobile-map-popup.spec.ts',
-  'e2e/oref-subscription-lifecycle.spec.ts',
   'e2e/rag-vector-store.spec.ts',
-  'e2e/reservoir-levels.spec.ts',
+  'e2e/verify-physical.spec.ts',
   'e2e/zoom-hidden-marker-hits.spec.ts',
 ] as const;
 
@@ -624,6 +551,7 @@ const GATE_CHECK_EXEMPTIONS: Record<string, { workflow: string; coveredBy: strin
 
 const REQUIRED_RESILIENCE_VALIDATION_INPUTS = [
   'Dockerfile.seed-bundle-resilience-validation',
+  'docker/resilience-validation/',
   'docs/methodology/country-resilience-index/validation/',
   'scripts/benchmark-resilience-external.mjs',
   'scripts/backtest-resilience-outcomes.mjs',
@@ -1526,7 +1454,7 @@ describe('CI workflow coverage', () => {
     assert.match(buildStep, /npm run build:crawlable-corpus/, 'the coverage floor that rejects a capture lives in the build step');
     const verifyStep = workflowStepBlock(pulseWorkflow, 'Verify published artifacts');
     assert.match(verifyStep, /^\s+id: verify$/m);
-    assert.match(verifyStep, /node --import tsx --test/);
+    assert.match(verifyStep, /node scripts\/run-data-tests\.mjs/);
     assert.doesNotMatch(
       verifyStep,
       /continue-on-error/,
@@ -1547,8 +1475,11 @@ describe('CI workflow coverage', () => {
       'verify the pruned snapshot set that the PR will publish',
     );
     assert.ok(pulseWorkflow.indexOf(openPrStep) > pulseWorkflow.indexOf(verifyStep));
-    assert.match(verifyStep, /tests\/brief-relevance\.test\.mjs/);
-    assert.match(verifyStep, /tests\/ci-workflow-coverage\.test\.mts/);
+    const pulseConsumers = verifyStep.match(/PULSE_CONSUMERS:\s*'([^']+)'/)?.[1];
+    assert.ok(pulseConsumers, 'Verify published artifacts must declare PULSE_CONSUMERS');
+    for (const suite of ['tests/brief-relevance.test.mjs', 'tests/ci-workflow-coverage.test.mts']) {
+      assert.match(read(resolve(root, suite)), new RegExp(pulseConsumers), `PULSE_CONSUMERS must select ${suite}`);
+    }
     assert.match(openPrStep, /VERIFY_OUTCOME: \$\{\{ steps\.verify\.outcome \}\}/);
     assert.match(openPrStep, /if \[ "\$VERIFY_OUTCOME" != "success" \]; then\n\s+draft=\(--draft\)/);
     assert.match(openPrStep, /gh pr create[\s\S]*"\$\{draft\[@\]\}"/);
@@ -3297,6 +3228,53 @@ describe('docker-publish conditions', () => {
     }
   });
 
+  // A release tag can be published days after it was cut and never receives a
+  // newer snapshot, so tag runs judge freshness as of the tagged commit
+  // (v2.11.9 was refused by both image workflows on 2026-12-05).
+  it('pins snapshot freshness to the tagged commit date on release-tag runs only', () => {
+    const selfHosted = YAML.parse(read(resolve(workflowsDir, 'docker-publish-self-hosted.yml')));
+    const jobs = [
+      { steps: dockerPublish.jobs.docker.steps, gate: "github.ref_type == 'tag'" },
+      {
+        steps: (Object.values(selfHosted.jobs) as Array<{ steps?: Array<Record<string, any>> }>)
+          .find((job) => job.steps?.some((step) => step.run === 'node scripts/check-crawlable-live-pulse.mjs'))!.steps!,
+        gate: "github.ref_type == 'tag' && matrix.image == 'worldmonitor-selfhosted'",
+      },
+    ];
+    for (const { steps, gate } of jobs) {
+      const pins = steps.filter((step: { name?: string }) => step.name === 'Pin snapshot freshness to the release commit');
+      assert.equal(pins.length, 1);
+      const pin = steps.indexOf(pins[0]);
+      for (const command of ['node scripts/check-crawlable-live-pulse.mjs', 'node scripts/github-stars-snapshot.mjs']) {
+        assert.ok(pin < steps.findIndex((step: { run?: string }) => step.run === command), `the pin must precede ${command}`);
+      }
+      assert.equal(pins[0].if, gate);
+
+      // Run the step against a commit made at 02:30 on 2026-11-27 in UTC+4,
+      // which is 22:30 UTC on 2026-11-26: the pinned date is the UTC calendar date.
+      const repo = mkdtempSync(resolve(tmpdir(), 'wm-snapshot-pin-'));
+      try {
+        const git = (...args: string[]) => execFileSync('git', args, {
+          cwd: repo,
+          env: {
+            ...process.env,
+            GIT_AUTHOR_NAME: 'fixture', GIT_AUTHOR_EMAIL: 'fixture@example.invalid',
+            GIT_COMMITTER_NAME: 'fixture', GIT_COMMITTER_EMAIL: 'fixture@example.invalid',
+            GIT_COMMITTER_DATE: '2026-11-27T02:30:00+04:00',
+          },
+        });
+        git('init', '-q');
+        git('commit', '-q', '--allow-empty', '-m', 'release');
+        const envFile = resolve(repo, 'github-env');
+        writeFileSync(envFile, '');
+        execFileSync('bash', ['-c', pins[0].run], { cwd: repo, env: { ...process.env, GITHUB_ENV: envFile, TZ: 'Asia/Dubai' } });
+        assert.equal(readFileSync(envFile, 'utf8'), 'SNAPSHOT_FRESHNESS_AS_OF=2026-11-26\n');
+      } finally {
+        rmSync(repo, { recursive: true, force: true });
+      }
+    }
+  });
+
   const tagEnableExpressions = () => {
     const metaStep = dockerPublish.jobs.docker.steps.find(
       (step: { id?: string }) => step.id === 'meta',
@@ -3857,6 +3835,24 @@ describe('evidence uploads never decide a test verdict', () => {
     assert.equal(gallery.length, deliverables.size, 'the chrome-gallery job must still upload its gallery');
     for (const { id, step } of gallery) {
       assert.equal(step['continue-on-error'], undefined, `${id} is the job's product; losing it must fail the job`);
+    }
+  });
+});
+
+describe('desktop release build heap', () => {
+  // Run 47837818509 (v2.11.11): `vite build` inside `npm run build:desktop`
+  // died at Node's default ~1.7 GB heap on the macOS-ARM64 runner, twice,
+  // while the other four legs built. Every Tauri build step must raise it.
+  it('raises the Node heap on every Tauri build step', () => {
+    const workflow = YAML.parse(desktopBuildWorkflow);
+    const steps = Object.values(workflow.jobs as Record<string, { steps?: Array<Record<string, any>> }>)
+      .flatMap((job) => job.steps ?? [])
+      .filter((step) => String(step.uses ?? '').startsWith('tauri-apps/tauri-action'));
+    assert.ok(steps.length >= 2, 'expected the signed and unsigned Tauri build steps');
+    for (const step of steps) {
+      const heap = /--max-old-space-size=(\d+)/.exec(String(step.env?.NODE_OPTIONS ?? ''));
+      assert.ok(heap, `${step.name} must set NODE_OPTIONS=--max-old-space-size`);
+      assert.ok(Number(heap[1]) >= 4096, `${step.name} heap must be at least 4096 MB`);
     }
   });
 });

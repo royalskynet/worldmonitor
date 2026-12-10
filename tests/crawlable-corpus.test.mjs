@@ -94,6 +94,7 @@ import {
   MAX_FUTURE_SKEW_MS,
   MAX_LIVE_SNAPSHOT_AGE_MS,
   chokepointOfficialMetrics,
+  loadCountryRisk,
 } from '../scripts/crawlable-live-tools.mjs';
 import {
   CHOKEPOINT_CONTENT,
@@ -106,7 +107,6 @@ import {
   COMPARISON_PAGES,
 } from '../scripts/build-comparison-pages.mjs';
 import { buildSitemapEntries } from '../scripts/build-sitemap.mjs';
-import { OPTIONAL_PULSE_READINGS } from '../scripts/rehearse-crawlable-pulse-refresh.mjs';
 import { MAX_REFERENCE_MONTH_AGE_DAYS } from '../scripts/active-wars.mjs';
 import { answerFact } from '../scripts/answer-facts.mjs';
 import { FREE_ACCOUNT_CALLS_PER_DAY } from '../api/mcp/upgrade-constants.ts';
@@ -126,7 +126,8 @@ import { buildMicrostateCoverageStoryContent } from '../scripts/microstate-cover
 import { buildSourceCatalog, sourceProviderDisplayName } from '../scripts/crawlable-sources-page.mjs';
 import { resolveSourceOrigin, sourceOriginLabel } from '../scripts/source-origin.mjs';
 import { USE_CASES_CONTENT_VERSION } from '../scripts/build-use-cases.mjs';
-import { COVERAGE_CONTENT_VERSION } from '../scripts/build-coverage-catalog.mjs';
+import { COVERAGE_CONTENT_VERSION, COVERAGE_PAGE_PATH, TOOL_ACCESS_LABEL } from '../scripts/build-coverage-catalog.mjs';
+import { TOOL_REGISTRY, toolAccess } from '../api/mcp/registry/index.ts';
 import { LIVE_TOPIC_PAGES_CONTENT_VERSION } from '../scripts/build-live-topic-pages.mjs';
 import { LIVE_TOPIC_PAGES } from '../scripts/live-pages/index.mjs';
 import { LIVE_PAGE_LINKS_PATH } from '../scripts/live-pages/related-links.mjs';
@@ -136,10 +137,10 @@ import { searchLinksPath } from '../scripts/search-links.mjs';
 import { MAX_RELATED_COUNTRIES } from '../scripts/country-related-links.mjs';
 import { ACCURACY_CONTENT_VERSION } from '../scripts/build-accuracy-page.mjs';
 import { SITUATION_CONTENT_VERSION, SITUATION_PAGE_INPUT_PATHS } from '../scripts/build-situation-page.mjs';
-import { COMPARISONS_CONTENT_VERSION } from '../scripts/build-comparison-pages.mjs';
+import { COMPARISONS_CONTENT_VERSION, WORLD_MONITOR_PRICE_CELL } from '../scripts/build-comparison-pages.mjs';
 import { shiftLivePulseDates } from './helpers/shift-live-pulse-dates.mjs';
 import { rawCatalogProviderNames, rawManifestActiveEntries } from './helpers/raw-catalog-providers.mjs';
-import { validate as validateJsonSchema } from './helpers/json-schema-mini.mjs';
+import { assertPulseFixtureShape } from './helpers/crawlable-live-pulse-shape.mjs';
 
 const repoRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
 
@@ -183,188 +184,6 @@ const STORY_CAPTURED_AT = '2026-08-29';
 
 function read(outDir, path) {
   return readFileSync(join(outDir, path), 'utf8');
-}
-
-const LIVE_PULSE_SECTIONS = ['countries', 'chokepoints', 'crises', 'signalConvergence'];
-
-function collectJsonShape(value, path, shapes) {
-  if (value === null) {
-    shapes.add(`${path}:null`);
-    return;
-  }
-  if (Array.isArray(value)) {
-    shapes.add(`${path}:array`);
-    for (const item of value) collectJsonShape(item, `${path}[]`, shapes);
-    return;
-  }
-  if (typeof value === 'object') {
-    shapes.add(`${path}:object`);
-    for (const [key, child] of Object.entries(value)) {
-      collectJsonShape(child, `${path}.${key}`, shapes);
-    }
-    return;
-  }
-  shapes.add(`${path}:${typeof value}`);
-}
-
-function pulseSectionShape(value) {
-  const shapes = new Set();
-  collectJsonShape(value, '$', shapes);
-  return [...shapes].sort();
-}
-
-function assertPulseRecordFields(record, fields, path, optionalFields = {}) {
-  const schema = {
-    type: 'object',
-    required: Object.keys(fields),
-    additionalProperties: false,
-    properties: Object.fromEntries(Object.entries({ ...fields, ...optionalFields })
-      .map(([key, types]) => [key, { type: types.split('|') }])),
-  };
-  assert.deepEqual(validateJsonSchema(schema, record, path), [], `fixture nested shape at ${path}`);
-}
-
-function assertPulseCountryRecords(countries) {
-  assert.ok(countries && typeof countries === 'object' && !Array.isArray(countries));
-  assert.ok(Object.keys(countries).length > 0, 'country section must not be empty');
-  const resilience = JSON.parse(read(repoRoot, resolveLatestResilienceSnapshotPath(repoRoot)));
-  const supportedCodes = new Set([...resilience.items, ...resilience.greyedOut]
-    .map((country) => String(country.countryCode || '').toUpperCase()));
-  // Membership, nullable observations, and array lengths vary between freezes.
-  // Check every record so a valid sibling cannot hide a missing nested field.
-  const articleFields = { title: 'string', source: 'string', url: 'string', publishedAt: 'string' };
-  for (const [code, country] of Object.entries(countries)) {
-    assert.ok(/^[A-Z]{2}$/.test(code) && supportedCodes.has(code), `unsupported country key: ${code}`);
-    const path = `countries.${code}`;
-    assertPulseRecordFields(country, {
-      partial: 'boolean', score: 'string|null', band: 'string|null', trend: 'string|null',
-      advisory: 'string', sanctions: 'string', asOf: 'string|null', retrievedAt: 'string',
-      methodologyVersion: 'string', geoConvergence: 'number|null', developments: 'object',
-    }, path);
-    const developments = country.developments;
-    assertPulseRecordFields(developments, {
-      headlines: 'array', brief: 'object|null', timeline: 'array|null',
-      timelineStatus: 'string', briefSkipped: 'string|null', capturedAt: 'string',
-    }, `${path}.developments`);
-    for (const [index, headline] of developments.headlines.entries()) {
-      assertPulseRecordFields(headline, articleFields, `${path}.developments.headlines[${index}]`, { origin: 'string' });
-    }
-    if (developments.brief !== null) {
-      // Pre-migration briefs carry `model`; evidence-grounded freezes omit it
-      // and publish an `evidence` array instead (freeze-crawlable-live-pulse).
-      assertPulseRecordFields(developments.brief, {
-        text: 'string', generatedAt: 'string', sources: 'array',
-      }, `${path}.developments.brief`, { model: 'string', evidence: 'array' });
-      for (const [index, source] of developments.brief.sources.entries()) {
-        assertPulseRecordFields(source, articleFields, `${path}.developments.brief.sources[${index}]`, { origin: 'string' });
-      }
-      for (const [index, item] of (developments.brief.evidence ?? []).entries()) {
-        assertPulseRecordFields(item, {
-          id: 'string', kind: 'string', label: 'string', value: 'string',
-          factText: 'string', asOf: 'string',
-        }, `${path}.developments.brief.evidence[${index}]`, { url: 'string' });
-      }
-    }
-    for (const [index, event] of (developments.timeline ?? []).entries()) {
-      assertPulseRecordFields(event, {
-        title: 'string', summary: 'string', sourceUrl: 'string', occurredAt: 'string', domain: 'string',
-      }, `${path}.developments.timeline[${index}]`);
-    }
-  }
-}
-
-// Top-level keys the freeze writes only when it has something to put in them:
-// pizzaIndex needs a current or carried reading (#10925). Either snapshot may
-// lack one, so the fixture cannot track the rolling capture's choice (#11151);
-// whichever side carries one must carry it well-formed.
-// Optional because captures before them lack the key, and the freeze writes
-// pizzaIndex only when it has a reading.
-// The list lives with the rehearsal, which flips each key, so a key made
-// optional here is rehearsed in both states.
-const OPTIONAL_LIVE_PULSE_KEYS = new Set(Object.keys(OPTIONAL_PULSE_READINGS));
-
-function assertPulseFixtureShape(fixture, live) {
-  const requiredKeys = (snapshot) => Object.keys(snapshot).filter((key) => !OPTIONAL_LIVE_PULSE_KEYS.has(key)).sort();
-  assert.deepEqual(requiredKeys(fixture), requiredKeys(live));
-  for (const snapshot of [fixture, live]) {
-    if (!Object.hasOwn(snapshot, 'pizzaIndex')) continue;
-    assertPulseRecordFields(snapshot.pizzaIndex, {
-      updatedAt: 'string', level: 'string', label: 'string', venues: 'array', retained: 'boolean',
-    }, 'pizzaIndex');
-    for (const [index, venue] of snapshot.pizzaIndex.venues.entries()) {
-      assertPulseRecordFields(venue, { name: 'string', status: 'string' }, `pizzaIndex.venues[${index}]`);
-    }
-  }
-  for (const snapshot of [fixture, live]) {
-    if (!Object.hasOwn(snapshot, 'militaryAir')) continue;
-    assertPulseRecordFields(snapshot.militaryAir, {
-      attemptedAt: 'string', capturedAt: 'string|null', coverage: 'string|null', total: 'integer|null',
-      byType: 'object|null', theaters: 'array|null', failureCode: 'string', retained: 'boolean',
-    }, 'militaryAir');
-    for (const [index, theater] of (snapshot.militaryAir.theaters ?? []).entries()) {
-      assertPulseRecordFields(theater, { id: 'string', name: 'string', total: 'integer' }, `militaryAir.theaters[${index}]`);
-    }
-  }
-  assert.equal(fixture.schemaVersion, live.schemaVersion);
-  for (const section of LIVE_PULSE_SECTIONS) {
-    if (section === 'countries') {
-      assertPulseCountryRecords(fixture.countries);
-      assertPulseCountryRecords(live.countries);
-      continue;
-    }
-    assert.deepEqual(
-      Object.keys(fixture[section] ?? {}).sort(),
-      Object.keys(live[section] ?? {}).sort(),
-      `fixture section ${section} must carry the same keys as the committed snapshot`,
-    );
-    if (section === 'chokepoints') {
-      for (const snapshot of [fixture, live]) {
-        for (const [id, record] of Object.entries(snapshot.chokepoints)) {
-          assertPulseRecordFields(record, {
-            disruptionScore: 'string', status: 'string', congestion: 'string|null',
-            navigationalWarnings: 'string|null', navigationalWarningsAvailable: 'boolean',
-            aisDisruptions: 'string|null', aisSnapshotAvailable: 'boolean', description: 'string|null',
-            weekMovement: 'string|null',
-            partial: 'boolean', asOf: 'string',
-          }, `chokepoints.${id}`, {
-            // IMF PortWatch official figures; null is withheld. Optional only
-            // because freezes before they existed carry the legacy relay AIS
-            // count instead, which the page never renders. The freeze suite
-            // pins that a new capture carries the official fields.
-            officialLatestDate: 'string|null', officialLatestTotal: 'number|null', officialAvg7d: 'number|null',
-            baselineAvgDaily: 'number|null', baselineFrom: 'string|null', baselineTo: 'string|null',
-            todayTransits: 'string|null', todayCountsAvailable: 'boolean',
-          });
-          assert.ok(
-            'officialLatestTotal' in record || 'todayTransits' in record,
-            `chokepoints.${id} must carry either the PortWatch figures or the legacy relay count`,
-          );
-        }
-      }
-      continue;
-    }
-    if (section === 'signalConvergence') {
-      for (const snapshot of [fixture, live]) {
-        assert.ok(Array.isArray(snapshot.signalConvergence.ciiGeoConvergenceLeaders));
-        for (const leader of snapshot.signalConvergence.ciiGeoConvergenceLeaders) {
-          assertPulseRecordFields(leader, {
-            code: 'string', geoConvergence: 'number', instabilityScore: 'string', asOf: 'string',
-          }, 'signalConvergence.ciiGeoConvergenceLeaders[]');
-        }
-      }
-      assert.deepEqual(
-        pulseSectionShape({ ...fixture[section], ciiGeoConvergenceLeaders: [] }),
-        pulseSectionShape({ ...live[section], ciiGeoConvergenceLeaders: [] }),
-        `fixture section ${section} nested shape must match the committed snapshot`,
-      );
-      continue;
-    }
-    assert.deepEqual(
-      pulseSectionShape(fixture[section]),
-      pulseSectionShape(live[section]),
-      `fixture section ${section} nested shape must match the committed snapshot`,
-    );
-  }
 }
 
 function calendarDateAllowances(source) {
@@ -1372,7 +1191,7 @@ function assertMilitaryFlightsAnswer(outDir, snapshot) {
   assert.equal(dashboard.pathname, '/dashboard');
   assert.deepEqual(dashboard.searchParams.get('layers').split(','), ['military']);
   assert.match(where, /href="\/tools\/airspace-disruption-checker\/"/);
-  assert.match(where, /<code>get_global_air_activity<\/code>/);
+  assert.match(where, /<code>get_global_air_activity<\/code> \(Pro or API plan\)/);
   // adsb.lol data is ODbL: every rendering credits it with the licence and link.
   assert.match(page, /<a href="https:\/\/adsb\.lol\/">adsb\.lol<\/a>, made available under the <a href="https:\/\/opendatacommons\.org\/licenses\/odbl\/1-0\/">Open Database License \(ODbL\) 1\.0<\/a>/);
   assert.match(page, /href="\/tools\/"/, 'the page links back to the tools hub');
@@ -2095,6 +1914,38 @@ describe('crawlable corpus generator', () => {
     }
   });
 
+  // Release-tag publishes pin the reference date to the tagged commit, so a
+  // tag published days after it was cut is judged by the snapshot it carried
+  // at release time (v2.11.9 failed both Docker publishes on this).
+  it('measures pulse age against SNAPSHOT_FRESHNESS_AS_OF when the workflow pins it', () => {
+    const fixtureRoot = mkdtempSync(join(tmpdir(), 'wm-pulse-as-of-'));
+    try {
+      const snapshotDir = join(fixtureRoot, 'docs', 'snapshots');
+      mkdirSync(snapshotDir, { recursive: true });
+      writeFileSync(
+        join(snapshotDir, 'crawlable-live-pulse-2026-01-12.json'),
+        JSON.stringify({
+          capturedAt: '2026-01-12', countries: [], chokepoints: [], crises: [], signalConvergence: {},
+        }),
+      );
+      const check = (asOf) => execFileSync(
+        process.execPath,
+        [join(repoRoot, 'scripts/check-crawlable-live-pulse.mjs')],
+        { cwd: fixtureRoot, encoding: 'utf8', stdio: 'pipe', env: { ...process.env, SNAPSHOT_FRESHNESS_AS_OF: asOf } },
+      );
+      assert.match(check('2026-01-14'), /Live-pulse snapshot is fresh/);
+      assert.throws(() => check('2026-01-23'), {
+        status: 1,
+        stderr: /2026-01-12\.json is 11 days old \(max 10\) as of 2026-01-23/,
+      });
+      for (const invalid of ['soon', '2026-13-01', '2026-01-14T00:00:00Z']) {
+        assert.throws(() => check(invalid), { status: 1, stderr: /SNAPSHOT_FRESHNESS_AS_OF/ });
+      }
+    } finally {
+      rmSync(fixtureRoot, { recursive: true, force: true });
+    }
+  });
+
   // The refresh cron and the staleness ceiling are one contract. The ceiling
   // was 45 days against a monthly cron, which let pages headed "Approx.
   // 24-hour movement" ship on data up to six weeks old (#7530). Assert the two
@@ -2257,6 +2108,71 @@ describe('crawlable corpus generator', () => {
       // The machine-readable source path stays on the element for auditors.
       assert.ok(html.includes(`data-snapshot-source="${data.sources.resilienceSnapshot}"`));
     }
+  });
+
+  it('rewrites the CII lede with the live reading the card shows (#11893)', async () => {
+    const data = await corpusDataForRendering();
+    const japan = data.countries.find((country) => country.code === 'JP');
+    assert.ok(japan, 'Japan must be in the country corpus');
+    const now = Date.parse(`${data.livePulse.capturedAt}T00:00:00Z`) + 86_400_000;
+    const livePulse = structuredClone(data.livePulse);
+    Object.assign(livePulse.countries.JP, { partial: false, score: '7', band: 'Low', trend: 'Rising +1' });
+    const ranking = buildCiiRankingEntries(data.countries, livePulse, { now });
+    const html = renderCountryPage({
+      country: japan,
+      baseUrl: 'https://www.worldmonitor.app',
+      capturedAt: data.resilience.capturedAt,
+      lastmod: data.lastmod.countries,
+      methodologyFormula: data.resilience.methodologyFormula || 'unknown',
+      rankedCount: data.countries.filter((country) => country.rank != null).length,
+      snapshotNote: data.resilience.snapshotNote,
+      snapshotPath: data.sources.resilienceSnapshot,
+      bbox: data.countryBboxByCode.get('JP') || null,
+      livePulse,
+      ciiEntry: ranking.byCode.get('JP'),
+      now,
+    });
+    const window = new Window({ url: 'https://www.worldmonitor.app/countries/japan/' });
+    const { document } = window;
+    document.body.innerHTML = html.match(/<body[^>]*>([\s\S]*)<\/body>/)[1];
+    const lede = () => document.querySelector('.lede').textContent.replace(/\s+/g, ' ');
+    assert.match(lede(), /^Japan's Country Instability Index is 7\/100 · Low, up 1 point over approximately 24 hours, as of /);
+
+    const computedAt = now + 3_600_000;
+    const previousSessionStorage = globalThis.sessionStorage;
+    const stored = new Map();
+    globalThis.sessionStorage = {
+      getItem: (key) => stored.get(key) ?? null,
+      setItem: (key, value) => stored.set(key, value),
+      removeItem: (key) => stored.delete(key),
+    };
+    const originalFetch = globalThis.fetch;
+    const originalNow = Date.now;
+    Date.now = () => computedAt + 60_000;
+    globalThis.fetch = async (url) => ({
+      ok: true,
+      status: 200,
+      json: async () => (String(url).includes('get-country-risk')
+        ? {
+          advisoryLevel: 'normal',
+          sanctionsCount: 23,
+          fetchedAt: computedAt,
+          cii: { combinedScore: 23, dynamicScore: -2, trend: 'TREND_DIRECTION_FALLING', computedAt, methodologyVersion: 'v14' },
+        }
+        : { exp: Date.now() + 3_600_000 }),
+    });
+    try {
+      await loadCountryRisk(document.querySelector('[data-live-country-risk]'));
+    } finally {
+      globalThis.fetch = originalFetch;
+      Date.now = originalNow;
+      if (previousSessionStorage === undefined) delete globalThis.sessionStorage;
+      else globalThis.sessionStorage = previousSessionStorage;
+    }
+
+    assert.equal(document.querySelector('[data-live-score]').textContent, '23');
+    assert.match(lede(), /^Japan's Country Instability Index is 23\/100 · Low, down 2 points over approximately 24 hours, as of \w{3} \d{1,2}, \d{4}, \d{1,2}:\d{2} [AP]M UTC\.$/);
+    assert.equal(document.querySelector('.lede time').getAttribute('datetime'), new Date(computedAt).toISOString());
   });
 
   it('derives CII movement copy from live-pulse snapshot age', async () => {
@@ -2552,6 +2468,27 @@ describe('crawlable corpus generator', () => {
   // who stands behind the number. The byline lives in the shared page shell, not
   // in each body, so a `footerBody` override cannot drop it — assert it on the
   // families that do override, plus the whole corpus.
+  // A free reader must not follow a page to a Pro-only tool unwarned (#11892).
+  it('labels every MCP tool a page names with its registry access tier', async () => {
+    const { outDir } = await defaultCorpusBuild();
+    const coveragePage = `${COVERAGE_PAGE_PATH.replace(/^\/|\/$/g, '')}/index.html`;
+    const pages = readdirSync(outDir, { recursive: true })
+      .map(String)
+      .filter((path) => path.endsWith('.html') && path !== coveragePage);
+    const unlabeled = [];
+    for (const page of pages) {
+      const html = read(outDir, page);
+      for (const tool of TOOL_REGISTRY) {
+        const label = TOOL_ACCESS_LABEL[toolAccess(tool)];
+        for (const match of html.matchAll(new RegExp(`<code>${tool.name}</code>(.{0,${label.length + 3}})`, 'g'))) {
+          if (!match[1].startsWith(` (${label})`)) unlabeled.push(`${page}: ${tool.name}`);
+        }
+      }
+    }
+    assert.deepEqual(unlabeled, []);
+    assert.match(read(outDir, 'tools/live-military-flights/index.html'), /get_global_air_activity MCP tool \(Pro or API plan\)/);
+  });
+
   it('renders a maintainer byline on every generated page (#7980)', async () => {
     const { outDir } = await defaultCorpusBuild();
     const pages = readdirSync(outDir, { recursive: true })
@@ -2640,7 +2577,7 @@ describe('crawlable corpus generator', () => {
       assert.equal(manifest.sections.accuracy.count, 1);
       assert.equal(manifest.sections.situation.count, 1);
       assert.equal(manifest.sections.situation.index, '/monitor-the-situation/');
-  assert.equal(manifest.sections.comparisons.count, 14);
+  assert.equal(manifest.sections.comparisons.count, 22);
       assert.equal(manifest.sections.sources.count, manifest.sections.sources.routes.length + 1);
       assert.ok(manifest.sections.sources.routes.length > 1);
       assert.equal(manifest.generatorContentVersion, '2026-09-01');
@@ -4478,6 +4415,13 @@ describe('crawlable corpus generator', () => {
       const chokepointCatalog = chokepointsLd.find((entry) => entry['@type'] === 'DataCatalog');
       assert.ok(chokepointDataset && chokepointItemList && chokepointFaq && chokepointCatalog);
       assertDefaultSpeakable(chokepointCollection, 'chokepoints hub CollectionPage');
+      assert.doesNotMatch(chokepointsDocument.title, /\blive\b/i, 'built chokepoint hub title must not claim live status');
+      assert.ok(chokepointsDocument.title.includes(corpusData.livePulse.capturedAt), 'built chokepoint hub title must state its capture date');
+      const chokepointLede = chokepointsDocument.querySelector('.lede')?.textContent ?? '';
+      assert.doesNotMatch(chokepointLede, /\blive\b/i, 'built chokepoint hub lede must not claim live status');
+      assert.ok(chokepointLede.includes(corpusData.livePulse.capturedAt), 'built chokepoint hub lede must state its capture date');
+      assert.doesNotMatch(chokepointCollection.description, /\blive\b/i, 'built chokepoint hub CollectionPage description must not claim live status');
+      assert.ok(chokepointCollection.description.includes(corpusData.livePulse.capturedAt), 'built chokepoint hub CollectionPage description must state its capture date');
       assert.deepEqual(chokepointCollection.mainEntity, {
         '@id': 'https://www.worldmonitor.app/chokepoints/#status-dataset',
       });
@@ -4495,6 +4439,15 @@ describe('crawlable corpus generator', () => {
         url: 'https://www.worldmonitor.app/',
       });
       assert.ok(chokepointDataset.license);
+      assert.doesNotMatch(
+        chokepointDataset.description,
+        /\blive\b/i,
+        'frozen weekly chokepoint snapshot dataset must not describe itself as live',
+      );
+      assert.ok(
+        chokepointDataset.description.includes(corpusData.livePulse.capturedAt),
+        'frozen weekly chokepoint snapshot dataset description must state its capture date',
+      );
       assert.equal(chokepointDataset.datePublished, corpusData.livePulse.capturedAt);
       const latestChokepointUpdate = Object.values(corpusData.livePulse.chokepoints)
         .map((pulse) => pulse.asOf)
@@ -5564,6 +5517,8 @@ describe('crawlable corpus generator', () => {
       assert.match(redSea, /<time data-live-updated datetime="20\d{2}-\d{2}-\d{2}T/);
       assert.match(redSea, /Maintained month snapshot/);
       assert.match(redSea, /data-crisis-period>20\d{2}-\d{2}-\d{2}/);
+      assert.match(redSea, /Ask WM Analyst about live Red Sea exposure/);
+      assert.match(redSea, /href="\/docs\/panels\/chat-analyst"/);
       const redSeaLd = jsonLdObjects(redSea);
       const redSeaPage = redSeaLd.find((entry) => entry['@type'] === 'WebPage');
       assertDefaultSpeakable(redSeaPage, 'red-sea crisis WebPage');
@@ -5719,8 +5674,10 @@ describe('crawlable corpus generator', () => {
           ld.some((entry) => entry['@type'] === 'FAQPage'),
           page.slug + ' must emit FAQPage JSON-LD (#7610)',
         );
-        const categorySlugs = ['liveuamap-alternatives', 'best-geopolitical-risk-dashboards',
-          'mcp-servers-for-geopolitical-data', 'chokepoint-monitoring-tools', 'free-geopolitical-risk-dashboards'];
+        const categorySlugs = ['liveuamap-alternatives', 'acled-alternatives', 'crisis24-alternatives',
+          'dataminr-alternatives', 'factal-alternatives', 'gdelt-alternatives', 'recorded-future-alternatives',
+          'best-geopolitical-risk-dashboards', 'mcp-servers-for-geopolitical-data', 'chokepoint-monitoring-tools',
+          'free-geopolitical-risk-dashboards'];
         if (categorySlugs.includes(page.slug)) {
           const itemList = ld.find((entry) => entry['@type'] === 'ItemList');
           assert.ok(itemList, page.slug + ' must emit ItemList JSON-LD (#7749)');
@@ -5782,9 +5739,17 @@ describe('crawlable corpus generator', () => {
           '/compare/chokepoint-monitoring-tools/',
           '/compare/free-geopolitical-risk-dashboards/',
           '/compare/travel-risk-intelligence-vs-assistance/',
+          '/compare/acled-alternatives/',
+          '/compare/crisis24-alternatives/',
+          '/compare/dataminr-alternatives/',
+          '/compare/factal-alternatives/',
+          '/compare/gdelt-alternatives/',
+          '/compare/recorded-future-alternatives/',
+          '/compare/worldmonitor-vs-crisis24/',
+          '/compare/worldmonitor-vs-factal/',
         ],
       );
-      assert.equal(manifest.sections.comparisons.count, 14);
+      assert.equal(manifest.sections.comparisons.count, 22);
 
       // Hub master matrix: independent literal expectations, not derived from
       // the exported rows the renderer itself consumes (#7610).
@@ -5796,7 +5761,7 @@ describe('crawlable corpus generator', () => {
       }
       // First data row must carry both a product cell and a real price cell.
       assert.ok(
-        compareHub.includes('<td>World Monitor</td><td>$0 dashboard; 5 cached MCP calls/day (free account); Pro $39.99/mo; API from $99.99/mo</td>'),
+        compareHub.includes(`<td>World Monitor</td><td>${WORLD_MONITOR_PRICE_CELL}</td>`),
         'hub master matrix first row must carry Product and Price cells',
       );
 
@@ -6289,7 +6254,7 @@ describe('crawlable corpus generator', () => {
       const compareTitle = compareWindow.document.querySelector('title')?.textContent ?? '';
       assert.equal(compareWindow.document.querySelector('meta[property="og:title"]')?.getAttribute('content'), compareTitle);
       assert.equal(compareWindow.document.querySelector('meta[name="twitter:title"]')?.getAttribute('content'), compareTitle);
-      assert.equal(compareTitle, 'Chokepoint Monitoring Tools: Hormuz, Suez | World Monitor');
+      assert.equal(compareTitle, 'Chokepoint Monitoring Tools (2026) | World Monitor');
       const compareDescription = compareWindow.document.querySelector('meta[name="description"]')?.getAttribute('content') ?? '';
       assert.ok(compareDescription.startsWith('Compare chokepoint monitoring tools for Hormuz, Suez, and Malacca'), compareDescription);
     } finally {
@@ -6729,6 +6694,11 @@ describe('live-pulse snapshot injection (#7533)', () => {
     record.todayTransits = null;
     record.todayCountsAvailable = false;
     assert.doesNotThrow(() => assertPulseFixtureShape(fixture, live));
+    record.liveMonitor = { in24h: 13, out24h: 11, oil7d: 0.5, bypass7d: 4.66, darkOut: 10 };
+    assert.doesNotThrow(() => assertPulseFixtureShape(fixture, live));
+    record.liveMonitor = { in24h: 13, out24h: 11, oil7d: 0.5, bypass7d: 4.66 };
+    assert.throws(() => assertPulseFixtureShape(fixture, live), /nested shape.*\.liveMonitor/);
+    delete record.liveMonitor;
     record.officialLatestTotal = '4';
     assert.throws(() => assertPulseFixtureShape(fixture, live), /nested shape/);
   });
@@ -7076,7 +7046,7 @@ describe('live-pulse snapshot injection (#7533)', () => {
   // #7533-allowlist: 2026-02-03 x2 2026-02-30 x2 2026-02-31 x1 2001-02-29 x1 — laterDate unit pin; invalid-calendar CII/chokepoint timestamp and crisis-editorial date fixtures
   // #7533-allowlist: 2026-03-04 x6 2026-03-14 x2 2026-04-09 x1 2026-05-01 x2 — laterDate unit pin; resolveChokepointObservation fallback constants
   // #7533-allowlist: 2026-05-28 x2 — datasetTemporalCoverage pure-function fixture
-  // #7533-allowlist: 2026-01-12 x1 — stale synthetic snapshot for the publishing freshness check
+  // #7533-allowlist: 2026-01-12 x4 2026-01-14 x2 2026-01-23 x2 2026-13-01 x1 — stale synthetic snapshot and SNAPSHOT_FRESHNESS_AS_OF reference dates for the publishing freshness check
   // #7533-allowlist: 2026-06-01 x2 2026-07-28 x3 — synthetic git-commit and sitemap stub dates
   // #7533-allowlist: 2026-08-08 x3 2026-08-09 x4 2026-08-10 x4 2026-08-11 x3 2026-08-12 x3 2026-08-13 x4 — sourcePageLastmod pure-function fixtures
   // #7533-allowlist: 2026-08-29 x5 — STORY_CAPTURED_AT synthetic story clock and static snapshot-path fixtures
@@ -9015,6 +8985,13 @@ describe('crisis tracker editorial (#8605)', () => {
         return entry;
       }), crises),
       /names an unknown dashboard surface: Conflict Zones/,
+    );
+    assert.throws(
+      () => normalizeCrisisEditorial(withEntry('red-sea-security', (entry) => {
+        entry.analystBriefing.question = 'Not a question';
+        return entry;
+      }), crises),
+      /analystBriefing question must end with a question mark/,
     );
   });
 

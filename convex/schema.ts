@@ -361,6 +361,14 @@ export default defineSchema({
     .index("by_country", ["country"])
     .index("by_user_country", ["userId", "country"]),
 
+  // Per-user followed horizontal intelligence beats (free = 1, Pro = all 6).
+  // One row per account keeps cap enforcement atomic without extra lock tables.
+  followedBeats: defineTable({
+    userId: v.string(),
+    beats: v.array(v.string()),
+    updatedAt: v.number(),
+  }).index("by_userId", ["userId"]),
+
   // Aggregate-counter table for `countFollowers`. One row per country, kept
   // in lockstep with `followedCountries` row inserts/deletes by the
   // followCountry/unfollowCountry/mergeAnonymousLocal mutations (atomic
@@ -900,11 +908,15 @@ export default defineSchema({
     billingEmailOverride: v.optional(v.object({
       email: v.string(),
       observedAt: v.number(),
+      // "repair" when a typo repair wrote it; absent or "settings" is the
+      // user's own choice and is never overwritten by a repair.
+      source: v.optional(v.union(v.literal("settings"), v.literal("repair"))),
     })),
   })
     .index("by_userId", ["userId"])
     .index("by_userId_status_currentPeriodEnd", ["userId", "status", "currentPeriodEnd"])
     .index("by_dodoSubscriptionId", ["dodoSubscriptionId"])
+    .index("by_dodoProductId", ["dodoProductId"])
     .index("by_dodoCustomerId", ["dodoCustomerId"])
     // Dunning scan (#4932): on_hold is a small TRANSIENT set (tens of rows),
     // safe to collect() daily.
@@ -1008,16 +1020,35 @@ export default defineSchema({
   billingEmailUpdateAttempts: defineTable({
     userId: v.string(),
     attemptedAt: v.number(),
+    // Set while a Settings billing-email save is talking to Dodo, cleared when
+    // it ends. A typo repair never starts while it is in the future; it
+    // expires so a crashed save cannot block repairs for good.
+    settingsSaveUntil: v.optional(v.number()),
+    // The same for a typo repair writing to Dodo: a Settings save is refused
+    // while it is in the future.
+    typoRepairUntil: v.optional(v.number()),
   }).index("by_userId", ["userId"]),
+
+  // One row per pass reminder sent, so a reminder booked again for the same
+  // end (a partial refund, a redelivered webhook) after Resend's 24-hour
+  // idempotency window does not mail the buyer twice.
+  passReminderSends: defineTable({
+    userId: v.string(),
+    accessUntil: v.number(),
+    sentAt: v.number(),
+  }).index("by_userId_accessUntil", ["userId", "accessUntil"]),
 
   dunningEmails: defineTable({
     dodoSubscriptionId: v.string(),
     step: v.union(
       v.literal("dunning_day0"),
       v.literal("dunning_day3"),
+      v.literal("dunning_day6"),
       v.literal("dunning_day7"),
       v.literal("dunning_day10"),
+      v.literal("dunning_day14"),
       v.literal("dunning_day18"),
+      v.literal("dunning_day21"),
       v.literal("dunning_day25"),
       v.literal("winback_day30"),
       // Paid-through cancellation confirmation (#7314). Shares this ledger
@@ -1103,11 +1134,15 @@ export default defineSchema({
 
   // Trusted Claude issuer URLs for Enterprise Managed Auth, one row per
   // (account, issuer). `issuer` is the exact canonical URL
-  // (shared/ema-issuer.js); an issuer belongs to at most one account.
+  // (shared/ema-issuer.js). Several accounts may register one issuer;
+  // `aud_tenant` picks between them. `tenantlessSignInAt` records the first
+  // sign-in this row served without `aud_tenant`, which keeps tenant-less
+  // assertions resolving here after another account registers the issuer.
   enterpriseEmaIssuers: defineTable({
     accountId: v.id("enterpriseAccounts"),
     issuer: v.string(),
     createdAt: v.number(),
+    tenantlessSignInAt: v.optional(v.number()),
   })
     .index("by_issuer", ["issuer"])
     .index("by_accountId", ["accountId"]),
@@ -1259,6 +1294,10 @@ export default defineSchema({
     country: v.optional(v.string()), // ISO 3166-1 alpha-2; CLIENT-REPORTED — see warning above
     firstSeenAt: v.number(),
     lastSeenAt: v.number(),
+    // When `email` was last written from the Clerk identity. Unlike
+    // lastSeenAt, settings writes never move it, so it dates the address
+    // (#6335 freshness rule). Absent on rows written before it existed.
+    emailSeenAt: v.optional(v.number()),
     // Terms-of-service assent (#6976). Written at the two moments the user is
     // actually shown the documents: account creation, and checkout start (the
     // assent line sits immediately above every CTA). Both write the version
@@ -1331,7 +1370,7 @@ export default defineSchema({
     userId: v.string(),
     startedAt: v.number(),
     endsAt: v.number(),
-    source: v.union(v.literal("d0"), v.literal("s0"), v.literal("settings")),
+    source: v.union(v.literal("d0"), v.literal("s0"), v.literal("settings"), v.literal("soft_wall")),
     provisionedRuleId: v.optional(v.id("alertRules")),
     // Set when the trial switched an existing "full" rule to the daily digest:
     // the rule's own delivery fields before the switch, written back at
@@ -1372,6 +1411,7 @@ export default defineSchema({
       v.union(
         v.literal("trial_started"),
         v.literal("country_followed"),
+        v.literal("beat_followed"),
         v.literal("dismissed"),
       ),
     ),
@@ -1667,17 +1707,27 @@ export default defineSchema({
     // (#4438). Optional: legacy rows and sessions created before the bridge
     // shipped simply have none (the guard fails open for those — see #4438 plan).
     planKey: v.optional(v.string()),
+    // The Dodo customer the payment was charged to. A pass sale writes no
+    // customers row, so this column is the only indexed record that a
+    // pass-only buyer owns their Dodo customer; the portal's shared-customer
+    // guard reads it. Optional: rows written before the column shipped carry
+    // the id only in rawPayload until backfillPaymentEventDodoCustomerId runs.
+    dodoCustomerId: v.optional(v.string()),
     rawPayload: v.any(),
     occurredAt: v.number(),
   })
     .index("by_userId", ["userId"])
     .index("by_dodoPaymentId", ["dodoPaymentId"])
+    .index("by_dodoCustomerId", ["dodoCustomerId"])
     .index("by_occurredAt", ["occurredAt"])
     // Time-bounded read for the duplicate-payment guard (#4438): it only needs
     // recent rows (within the staleness window), so it queries this index with a
     // range on occurredAt instead of collecting the user's whole (unbounded,
     // rawPayload-carrying) payment history — keeps the guard fail-open.
-    .index("by_userId_occurredAt", ["userId", "occurredAt"]),
+    .index("by_userId_occurredAt", ["userId", "occurredAt"])
+    // Pass coverage (passCandidatesAt) reads only a user's pass charges, never
+    // their whole payment history.
+    .index("by_userId_planKey", ["userId", "planKey"]),
 
   paymentReconciliationAttempts: defineTable({
     dodoPaymentId: v.string(),
@@ -1748,6 +1798,8 @@ export default defineSchema({
     productId: v.string(),
     // Dodo session id; joins to a payment's `checkout_session_id`.
     sessionId: v.optional(v.string()),
+    checkoutChannel: v.optional(v.string()),
+    attributionSource: v.optional(v.string()),
     anonymous: v.boolean(),
     occurredAt: v.number(),
   })
@@ -1786,6 +1838,8 @@ export default defineSchema({
         html: v.string(),
         text: v.string(),
         unsubscribeUrl: v.union(v.string(), v.null()),
+        // Variant frozen with the stored email so retry logs match what went out.
+        authFailure: v.optional(v.boolean()),
         // No longer written or read. The owner notice that used them was
         // removed; they stay optional so a claim stored while it existed
         // still validates. Before dropping them, confirm no `claimed` row
@@ -2322,13 +2376,12 @@ export default defineSchema({
     // so a partner mid-swap can be told which of two dead keys their page is
     // still serving. Rotation is a later unit; nothing writes this yet.
     supersededAt: v.optional(v.number()),
-    // DECLARED, NOT ENFORCED. The origins a partner says they will embed from,
-    // captured at issuance for attribution and to catch honest misconfiguration.
-    // This is NOT an auth boundary and must never be read as one: the key ships
-    // in the partner's public HTML and `Origin` is attacker-controlled off a
-    // browser entirely. A later unit consumes it; nothing reads it yet. The
-    // column lands now so that unit is additive rather than a schema change on
-    // a table with live rows.
+    // The sites a partner embeds from. When set, the edge refuses the key on
+    // any other embedding site, using the origin the frame reads from the
+    // parent's credential postMessage. That stops a browser from reusing a key
+    // copied out of page HTML. It is not authentication: a custom client off a
+    // browser can send any origin. Set at issuance only; there is no edit path,
+    // so a partner changes origins by creating a new key and revoking the old.
     allowedOrigins: v.optional(v.array(v.string())),
   })
     .index("by_userId", ["userId"])
@@ -2348,6 +2401,8 @@ export default defineSchema({
     // from its registered client_name (shared/agent-client-source.js). Set on
     // insert. OPTIONAL and not backfilled.
     clientSource: v.optional(v.string()),
+    redirectHost: v.optional(v.string()),
+    isChatGpt: v.optional(v.boolean()),
     // Set on the one grant Enterprise Managed Auth reuses for a member of this
     // account (convex/enterpriseSeats.ts issueOrReuseEmaMcpToken).
     emaAccountId: v.optional(v.id("enterpriseAccounts")),

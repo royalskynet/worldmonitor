@@ -294,11 +294,11 @@ export function evaluateLifecycleReadout(
     rows: [
       {
         label: "D0 actions",
-        value: `Trial ${treatment.d0TrialStarted} · Follow ${treatment.d0CountryFollowed} · Dismiss ${treatment.d0Dismissed}`,
+        value: `Trial ${treatment.d0TrialStarted} · Follow country ${treatment.d0CountryFollowed} · Follow beat ${treatment.d0BeatFollowed} · Dismiss ${treatment.d0Dismissed}`,
       },
       {
         label: "Trial sources",
-        value: `D0 ${treatment.trialSourceD0} · S0 ${treatment.trialSourceS0} · Settings ${treatment.trialSourceSettings}`,
+        value: `D0 ${treatment.trialSourceD0} · S0 ${treatment.trialSourceS0} · Soft-wall ${treatment.trialSourceSoftWall} · Settings ${treatment.trialSourceSettings}`,
       },
       {
         label: "Email engagement",
@@ -374,6 +374,10 @@ export const lifecycleExperimentSpec: ReadoutSpecDefinition = {
   minimumSample: ">= 20 mature Day 8+ accounts per arm",
   dataSources: ["convex-table"],
   cadence: { kind: "weekly", dayOfWeek: "monday" },
+  schedule: {
+    upstream: "Convex lifecycle-email-scan every 15m + live enrollment tables",
+    settlement: "Day 8+ cohort maturity",
+  },
 
   async isActive(ctx: SpecRunContext) {
     if (!ctx.runQuery) return { active: true };

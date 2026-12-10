@@ -378,6 +378,19 @@ export const claimSendPayload = internalMutation({
     now: v.number(),
     payload: storedEmailPayloadValidator,
     renderedData: v.optional(v.any()),
+    /**
+     * Optional legacy suffix (e.g. `"/lost_critical_2026-12-02"`) checked when
+     * an event-scoped alert migrates from date-prefixed periods so an already-sent
+     * historical alert is never re-sent during transition.
+     */
+    legacyEventKeySuffix: v.optional(v.string()),
+    /**
+     * When true, an unsent row whose retry window has expired (status `"abandoned"`
+     * or stale `"pending"` older than `READOUT_RETRY_MAX_AGE_MS`) can be reclaimed
+     * on a later dispatch so event-scoped alerts recover once delivery credentials
+     * or upstream outages are resolved. Delivered (`"sent"`) rows are never reclaimed.
+     */
+    reclaimAbandoned: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     const existing = await ctx.db
@@ -387,35 +400,78 @@ export const claimSendPayload = internalMutation({
       )
       .first();
 
+    const preparePayload = () => {
+      if (args.kind === "digest" && args.renderedData) {
+        return enforceDigestSizeBound(args.payload, args.renderedData as DigestRenderedData);
+      }
+      return { payload: args.payload, renderedData: args.renderedData };
+    };
+
     if (existing) {
       if (existing.status === "sent") {
         return { outcome: "already_sent" as const };
       }
-      if (existing.status === "abandoned") {
-        return { outcome: "retry_window_expired" as const };
-      }
       const claimedAt = existing.claimedAt ?? existing.evaluatedAt;
-      if (args.now - claimedAt > READOUT_RETRY_MAX_AGE_MS || !existing.payload) {
+      const retryWindowExpired = args.now - claimedAt > READOUT_RETRY_MAX_AGE_MS;
+      const canReclaim = Boolean(args.reclaimAbandoned && retryWindowExpired);
+
+      if (existing.status === "abandoned") {
+        if (!canReclaim) {
+          return { outcome: "retry_window_expired" as const };
+        }
+      } else if (!retryWindowExpired && existing.payload) {
+        return {
+          outcome: "reused" as const,
+          payload: existing.payload,
+          renderedData: existing.renderedData,
+        };
+      } else if (!canReclaim) {
         await ctx.db.patch(existing._id, {
           status: "abandoned",
           nextRetryAt: undefined,
         });
         return { outcome: "retry_window_expired" as const };
       }
+
+      const { payload: payloadToStore, renderedData: renderedToStore } = preparePayload();
+      await ctx.db.patch(existing._id, {
+        evaluatedAt: args.now,
+        status: "pending",
+        claimedAt: args.now,
+        retryCount: 0,
+        nextRetryAt: undefined,
+        payload: payloadToStore,
+        renderedData: renderedToStore,
+      });
       return {
-        outcome: "reused" as const,
-        payload: existing.payload,
-        renderedData: existing.renderedData,
+        outcome: "claimed" as const,
+        payload: payloadToStore,
+        renderedData: renderedToStore,
       };
     }
 
-    let payloadToStore = args.payload;
-    let renderedToStore = args.renderedData;
-    if (args.kind === "digest" && args.renderedData) {
-      const bounded = enforceDigestSizeBound(args.payload, args.renderedData as DigestRenderedData);
-      payloadToStore = bounded.payload;
-      renderedToStore = bounded.renderedData;
+    if (args.legacyEventKeySuffix) {
+      const recent = await ctx.db
+        .query("readoutRuns")
+        .withIndex("by_experiment_evaluatedAt", (q) => q.eq("experimentId", args.experimentId))
+        .order("desc")
+        .take(60);
+      const legacyMatch = recent.find((row) => {
+        if (row.kind !== args.kind) return false;
+        const slash = row.period.indexOf("/");
+        if (slash === -1 || row.period.slice(slash) !== args.legacyEventKeySuffix) return false;
+        return (
+          row.status === "sent" ||
+          (row.status === "pending" &&
+            args.now - (row.claimedAt ?? row.evaluatedAt) <= READOUT_RETRY_MAX_AGE_MS)
+        );
+      });
+      if (legacyMatch) {
+        return { outcome: "already_sent" as const };
+      }
     }
+
+    const { payload: payloadToStore, renderedData: renderedToStore } = preparePayload();
 
     await ctx.db.insert("readoutRuns", {
       experimentId: args.experimentId,
@@ -968,6 +1024,85 @@ export const collectActivePayingSubscribersCount = internalQuery({
       asOfMs: now,
       activePayingCount: bestByUser.size,
       byPlanKey,
+      truncated,
+    };
+  },
+});
+
+const DIGEST_TRIALS_WINDOW_CAP = 5_000;
+
+export interface DigestTrialsSourceCounts {
+  d0: number;
+  s0: number;
+  soft_wall: number;
+  settings: number;
+}
+
+export interface DigestTrialsDailyRow {
+  day: string;
+  total: number;
+  bySource: DigestTrialsSourceCounts;
+}
+
+export interface DigestTrialsWindowSummary {
+  windowStartMs: number;
+  windowEndMs: number;
+  totalTrials: number;
+  bySource: DigestTrialsSourceCounts;
+  days: DigestTrialsDailyRow[];
+  truncated: boolean;
+}
+
+/**
+ * Bounded zero-PII daily count of new digest trials started in `[startMs, endMs)`
+ * using `digestTrials.by_startedAt`, broken down by UTC day and activation source
+ * (`d0` Day-0 signup modal, `s0` onboarding email, `soft_wall` post-follow toast, `settings`).
+ */
+export const collectDigestTrialsDailyWindow = internalQuery({
+  args: {
+    startMs: v.number(),
+    endMs: v.number(),
+  },
+  handler: async (ctx, args): Promise<DigestTrialsWindowSummary> => {
+    const rows = await ctx.db
+      .query("digestTrials")
+      .withIndex("by_startedAt", (q) =>
+        q.gte("startedAt", args.startMs).lt("startedAt", args.endMs),
+      )
+      .take(DIGEST_TRIALS_WINDOW_CAP + 1);
+    const truncated = rows.length > DIGEST_TRIALS_WINDOW_CAP;
+    const bounded = rows.slice(0, DIGEST_TRIALS_WINDOW_CAP);
+
+    const bySource: DigestTrialsSourceCounts = { d0: 0, s0: 0, soft_wall: 0, settings: 0 };
+    const byDay = new Map<string, DigestTrialsDailyRow>();
+
+    for (const row of bounded) {
+      const day = new Date(row.startedAt).toISOString().slice(0, 10);
+      let entry = byDay.get(day);
+      if (!entry) {
+        entry = { day, total: 0, bySource: { d0: 0, s0: 0, soft_wall: 0, settings: 0 } };
+        byDay.set(day, entry);
+      }
+      entry.total += 1;
+      if (
+        row.source === "d0" ||
+        row.source === "s0" ||
+        row.source === "soft_wall" ||
+        row.source === "settings"
+      ) {
+        entry.bySource[row.source] += 1;
+        bySource[row.source] += 1;
+      }
+    }
+
+    const days = [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day));
+
+    return {
+      windowStartMs: args.startMs,
+      windowEndMs: args.endMs,
+      totalTrials: bounded.length,
+      bySource,
+      days,
       truncated,
     };
   },

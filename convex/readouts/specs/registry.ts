@@ -1,12 +1,19 @@
-import { type ReadoutSpecDefinition, type SpecMetadata, isReservedExperimentId } from "../types";
+import {
+  type ReadoutSpecDefinition,
+  type SpecMetadata,
+  buildSpecSchedule,
+  isReservedExperimentId,
+} from "../types";
 import { alertPreclassifierLossSpec } from "./alertPreclassifierLoss";
 import { alertQualitySpec } from "./alertQuality";
+import { checkoutAvailabilitySpec } from "./checkoutAvailability";
 import { lifecycleExperimentSpec } from "./lifecycleExperiment";
 import { liveNewsBloombergHlsSpec } from "./liveNewsBloombergHls";
 import { livingInvestigationsShadowSpec } from "./livingInvestigationsShadow";
 import { proCheckoutChooserSpec } from "./proCheckoutChooser";
 import { seoAnswerPagesSpec } from "./seoAnswerPages";
 import { signUpEscapeSpec } from "./signUpEscape";
+import { signupToTrialRateSpec } from "./signupToTrialRate";
 import { wmAnalystAdoptionSpec } from "./wmAnalystAdoption";
 
 /**
@@ -25,6 +32,9 @@ export function validateSpecRegistry(
     if (seen.has(spec.id)) {
       throw new Error(`Duplicate readout spec id: "${spec.id}"`);
     }
+    if (!spec.schedule?.upstream?.trim()) {
+      throw new Error(`Readout spec "${spec.id}" must declare a non-empty schedule.upstream`);
+    }
     seen.add(spec.id);
   }
   return specs;
@@ -38,11 +48,13 @@ export function validateSpecRegistry(
 export const READOUT_SPECS: readonly ReadoutSpecDefinition[] = validateSpecRegistry([
   alertPreclassifierLossSpec,
   signUpEscapeSpec,
+  signupToTrialRateSpec,
   lifecycleExperimentSpec,
   alertQualitySpec,
   seoAnswerPagesSpec,
   livingInvestigationsShadowSpec,
   proCheckoutChooserSpec,
+  checkoutAvailabilitySpec,
   wmAnalystAdoptionSpec,
   liveNewsBloombergHlsSpec,
 ]);
@@ -72,5 +84,6 @@ export function toSpecMetadata(spec: ReadoutSpecDefinition): SpecMetadata {
     minimumSample: spec.minimumSample,
     dataSources: spec.dataSources,
     cadence: spec.cadence,
+    schedule: buildSpecSchedule(spec),
   };
 }

@@ -7,9 +7,7 @@ import { bindMapControlDisclosure } from './map-control-disclosure';
  *
  * Architecture mirrors Sentinel (sentinel.axonia.us):
  *  - globe.gl v2 (new Globe(element, config))
- *  - Earth texture: /textures/earth-topo-bathy.jpg
- *  - Night sky background: /textures/night-sky.png
- *  - Specular/water map: /textures/earth-water.png
+ *  - Earth texture: /textures/earth-topo-bathy.webp (or /textures/earth-blue-marble.webp)
  *  - Atmosphere: #4466cc glow via built-in Fresnel shader
  *  - All markers via htmlElementsData (single merged array with _kind discriminator)
  *  - Auto-rotate after 60 s of inactivity
@@ -22,7 +20,9 @@ import type { NewsLocationMarker as NewsLocationInput } from '@/types';
 import type { GlobeInstance, ConfigOptions } from 'globe.gl';
 import { INTEL_HOTSPOTS, CONFLICT_ZONES, STRATEGIC_WATERWAYS } from '@/config/geo';
 import { getCachedMilitaryBases, preloadMilitaryBases } from '@/services/military-base-config';
-import { NUCLEAR_FACILITIES, SPACEPORTS, ECONOMIC_CENTERS, CRITICAL_MINERALS, UNDERSEA_CABLES } from '@/config/geo-map';
+import { pickClusterAnchor } from '@/services/military-cluster-anchor';
+import { ensurePipelineRoutes, getCachedPipelineRoutes, resolveStaticPipelineRoutes, type PipelineRouteSet } from '@/services/pipeline-routes';
+import { NUCLEAR_FACILITIES, SPACEPORTS, ECONOMIC_CENTERS, CRITICAL_MINERALS, UNDERSEA_CABLES, getCableSegments } from '@/config/geo-map';
 import { PIPELINES } from '@/config/pipelines';
 import { getCurrentLanguageTag, getLocale, I18N_RESOURCES_LOADED_EVENT, initI18n, t } from '@/services/i18n';
 import type { ReservoirLevel } from '@/services/climate';
@@ -47,11 +47,12 @@ import { GAMMA_IRRADIATORS } from '@/config/irradiators';
 import { AI_DATA_CENTERS } from '@/config/ai-datacenters';
 import { getCountryMapBbox, getCountriesGeoJson, getCountryAtCoordinates, getCountryNameByCode } from '@/services/country-geometry';
 import { escapeHtml } from '@/utils/sanitize';
+import { hasPlottableCoords } from '@/utils/plottable-coords';
 import { baseTypeLabel, countPhrase, countryLabel, lookupLabel, repairShipStatusLabel, severityLabel, statusLabel } from './map-popup-i18n';
 import { ORBITAL_WATCH_ENABLED } from '@/config/orbital-watch-flag';
 import { trackedSatelliteType } from '@/services/orbital/yaogan-class';
 import { installLongPressContextMenu, isMapControlTarget } from '@/utils/long-press';
-import { parseTimestamp, timeRangeCutoff } from '@/utils/time-range';
+import { intervalOverlapsTimeRange, outageTimeRangeCutoff, parseTimestamp, timeRangeCutoff } from '@/utils/time-range';
 import type { FocusFitBounds } from '@/utils/focus-map';
 import { corroborationLabelHtml } from '@/utils/corroboration-flag';
 import { showLayerWarning } from '@/utils/layer-warning';
@@ -65,17 +66,18 @@ import {
   type GlobeLayerTruncation,
   type GlobeMarkerGroup,
 } from '@/utils/globe-marker-budget';
-import { renderLayerTruncationBadges } from '@/utils/layer-truncation-badge';
+import { renderLayerTruncationBadges, type LayerFeedCap } from '@/utils/layer-truncation-badge';
 import type { FeatureCollection, Geometry } from 'geojson';
 import type { MapLayers, Hotspot, MilitaryFlight, MilitaryVessel, MilitaryVesselCluster, NaturalEvent, InternetOutage, CyberThreat, SocialUnrestEvent, UcdpGeoEvent, MilitaryBase, GammaIrradiator, Spaceport, EconomicCenter, StrategicWaterway, CriticalMineralProject, AIDataCenter, UnderseaCable, Pipeline, CableAdvisory, RepairShip, AisDisruptionEvent, AisDensityZone, AisDisruptionType } from '@/types';
 import type { Earthquake } from '@/services/earthquakes';
 import type { AirportDelayAlert } from '@/services/aviation';
-import { MapPopup } from './MapPopup';
+import { MapPopup, weatherPopupContent } from './MapPopup';
+import { formatSceneTime } from './map-popup-imagery';
 import { fireDetectionPopupData } from './map-popup-fire';
 import type { GetChokepointStatusResponse } from '@/services/supply-chain';
 import type { MapContainerState, MapView, TimeRange } from './MapContainer';
 import type { CountryClickPayload } from './DeckGLMap';
-import type { WeatherAlert } from '@/services/weather';
+import { groupWeatherAlertsByPoint, type WeatherAlert } from '@/services/weather';
 import { type IranEvent, getIranEventHexColor } from '@/services/conflict';
 import type { CrossBorderData, CrossBorderPoint, DisplacementFlow } from '@/services/displacement';
 import { createCrossBorderMarker, crossBorderMarkerOffsets, renderCrossBorderDetails } from './cross-border-marker';
@@ -97,7 +99,7 @@ import {
   getPremiumLayerPresentation,
   PremiumLayerGate,
 } from './premium-layer-gate';
-import { globeAltitudeToMapZoom, mapZoomToGlobeAltitude } from '@/utils/globe-zoom';
+import { GLOBE_TEXTURE_MAX_ZOOM, globeAltitudeToMapZoom, mapZoomToGlobeAltitude } from '@/utils/globe-zoom';
 import { globeCenterForOffset, isOnVisibleHemisphere, type ScreenOffset } from '@/utils/map-point-offset';
 import { headingToCompass } from '@/utils/heading-to-compass';
 import { vesselTypeLabel } from '@/utils/vessel-type-label';
@@ -187,9 +189,8 @@ interface ClusterMarker extends BaseMarker {
 }
 interface WeatherMarker extends BaseMarker {
   _kind: 'weather';
-  id: string;
-  severity: string;
-  headline: string;
+  /** Every alert at this point, most severe first. */
+  alerts: WeatherAlert[];
 }
 interface NaturalMarker extends BaseMarker {
   _kind: 'natural';
@@ -207,6 +208,7 @@ interface IranMarker extends BaseMarker {
 }
 interface OutageMarker extends BaseMarker {
   _kind: 'outage';
+  _endTime?: number | null;
   id: string;
   title: string;
   severity: string;
@@ -214,6 +216,7 @@ interface OutageMarker extends BaseMarker {
 }
 interface TrafficAnomalyMarker extends BaseMarker {
   _kind: 'trafficAnomaly';
+  _endTime?: number | null;
   id: string;
   type: string;
   locationName: string;
@@ -409,6 +412,7 @@ interface NotamRingMarker extends BaseMarker {
 interface NewsLocationMarker extends BaseMarker {
   _kind: 'newsLocation';
   id: string;
+  news: NewsLocationInput;
   article?: NewsLocationInput['article'];
   title: string;
   threatLevel: string;
@@ -500,6 +504,8 @@ interface GlobePath {
   status: string;
   country?: string;
   windKt?: number;
+  /** Pipeline route graded low accuracy by its source; drawn fainter. */
+  approximate?: boolean;
   /** Event time in ms, for the time range filter. Unset paths always show. */
   _time?: number | null;
 }
@@ -591,6 +597,13 @@ export class GlobeMap {
 
   private initialized = false;
   private destroyed = false;
+  /** Route set the pipeline entries of globePaths were built from (null: drawn lines only). */
+  private globePathsRouteSet: PipelineRouteSet | null = null;
+  private unsubscribePipelineRoutes: (() => void) | null = null;
+  // A route file arriving (oil and gas load separately) rebuilds only the pipeline paths.
+  private readonly onPipelineRoutesLoaded = (): void => {
+    if (!this.destroyed && this.refreshPipelinePaths()) this.flushPaths();
+  };
   private webglLost = false;
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
   private flushMaxTimer: ReturnType<typeof setTimeout> | null = null;
@@ -614,7 +627,10 @@ export class GlobeMap {
   // Bumped by every reservoir reveal, marker click and drag start, so a delayed reveal from a
   // panel row cannot replace a popup the user opened after it.
   private reservoirRevealSeq = 0;
-  private weatherMarkers: WeatherMarker[] = [];
+  private weatherAlerts: Array<{ alert: WeatherAlert; _time: number | null; _key: string }> = [];
+  // Keyed by the content of a point's alerts. The globe tracks markers by identity, so a refresh
+  // with unchanged alerts must hand back the same object or it rebuilds the element under a pending click.
+  private weatherMarkersByContent = new Map<string, WeatherMarker>();
   private naturalMarkers: NaturalMarker[] = [];
   private iranMarkers: IranMarker[] = [];
   private outageMarkers: OutageMarker[] = [];
@@ -668,6 +684,7 @@ export class GlobeMap {
   private webcamMarkers: (WebcamMarkerData | WebcamClusterData)[] = [];
   /** Layers the marker budget is currently withholding markers from (#5368). */
   private markerTruncation: Record<string, GlobeLayerTruncation> = {};
+  private layerFeedCaps: Record<string, LayerFeedCap> = {};
   private markerBudgetProfile: 'mobile' | 'desktop' = 'desktop';
   private webcamMarkerMode: string = (() => {
     try {
@@ -737,6 +754,7 @@ export class GlobeMap {
   private viewportSettleDeadline = 0;
   private viewportAutoRotateBeforeMove: boolean | null = null;
   private viewportMovementGeneration = 0;
+  private zoomCap: number | null = null;
   private onMapContextMenuCb?: (payload: { lat: number; lon: number; screenX: number; screenY: number }) => void;
   private removeLongPress: (() => void) | null = null;
   private readonly handleContextMenu = (e: MouseEvent): void => {
@@ -1026,8 +1044,8 @@ export class GlobeMap {
           if (this.cableDegradedIds.has(d.id)) return '#ff8800';
           return 'rgba(0,200,255,0.65)';
         }
-        if (d.pathType === 'oil')   return 'rgba(255,140,0,0.6)';
-        if (d.pathType === 'gas')   return 'rgba(80,220,120,0.6)';
+        if (d.pathType === 'oil')   return d.approximate ? 'rgba(255,140,0,0.33)' : 'rgba(255,140,0,0.6)';
+        if (d.pathType === 'gas')   return d.approximate ? 'rgba(80,220,120,0.33)' : 'rgba(80,220,120,0.6)';
         if (d.pathType === 'stormTrack') return 'rgba(255,100,100,0.8)';
         if (d.pathType === 'orbitalTrack') return orbitalColor('--text-dim', 0.9);
         if (d.pathType === 'orbitalEdge') return orbitalColor('--green', 1);
@@ -1138,7 +1156,7 @@ export class GlobeMap {
         }
         if (d._kind === 'imageryFootprint') {
           let label = `<span style="color:#00b4ff;font-weight:bold;">&#128752; ${escapeHtml(d.satellite ?? '')}</span>`;
-          if (d.datetime) label += `<br><span style="opacity:.7;">${escapeHtml(d.datetime)}</span>`;
+          if (d.datetime) label += `<br><span style="opacity:.7;">${escapeHtml(formatSceneTime(d.datetime))}</span>`;
           if (d.resolutionM != null || d.mode) {
             const parts: string[] = [];
             if (d.resolutionM != null) parts.push(`${Number.isFinite(Number(d.resolutionM)) ? Number(d.resolutionM) : '—'}m`);
@@ -1147,7 +1165,7 @@ export class GlobeMap {
           }
           if (isAllowedPreviewUrl(d.previewUrl)) {
             const safeHref = escapeHtml(new URL(d.previewUrl!).href);
-            label += `<br><img src="${safeHref}" referrerpolicy="no-referrer" style="max-width:180px;max-height:120px;margin-top:4px;border-radius:4px;" class="imagery-preview" alt="">`;
+            label += `<br><img src="${safeHref}" referrerpolicy="no-referrer" loading="lazy" decoding="async" style="max-width:180px;max-height:120px;margin-top:4px;border-radius:4px;" class="imagery-preview" alt="">`;
           }
           return label;
         }
@@ -1290,9 +1308,10 @@ export class GlobeMap {
       const severityColors: Record<string, string> = {
         Extreme: '#ff0044', Severe: '#ff6600', Moderate: '#ffaa00', Minor: '#88aaff',
       };
-      const c = severityColors[d.severity] ?? '#88aaff';
+      const lead = d.alerts[0]!;
+      const c = severityColors[lead.severity] ?? '#88aaff';
       setTrustedHtml(el, trustedHtml(GlobeMap.wrapHit(`<div style="font-size:calc(9px * var(--wm-panel-effective-scale, 1));color:${c};text-shadow:0 0 4px ${c}88;font-weight:bold;">⚡</div>`), "legacy direct innerHTML migration"));
-      el.title = d.headline;
+      el.title = lead.headline || lead.event;
     } else if (d._kind === 'radiation') {
       const c = d.severity === 'spike' ? '#ff3030' : '#ffaa00';
       const ring = d.severity === 'spike'
@@ -1503,7 +1522,7 @@ export class GlobeMap {
       el.style.pointerEvents = 'none';
     } else if (d._kind === 'imageryScene') {
       setTrustedHtml(el, trustedHtml(GlobeMap.wrapHit(`<div style="font-size:calc(11px * var(--wm-panel-effective-scale, 1));color:#00b4ff;text-shadow:0 0 4px #00b4ff88;">&#128752;</div>`), "legacy direct innerHTML migration"));
-      el.title = `${d.satellite} ${d.datetime}`;
+      el.title = `${d.satellite} ${formatSceneTime(d.datetime)}`;
     } else if (d._kind === 'webcam') {
       const style = getCategoryStyle(d.category);
       const emoji = this.webcamMarkerMode === 'emoji' ? style.emoji : '\u{1F4F7}';
@@ -1609,6 +1628,14 @@ export class GlobeMap {
           x: rect.left - containerRect.left + rect.width / 2, y: rect.top - containerRect.top });
         return;
       }
+    }
+    if (d._kind === 'weather' && this.popup) {
+      const rect = anchor.getBoundingClientRect();
+      const containerRect = this.container.getBoundingClientRect();
+      this.hideTooltip();
+      this.popup.show({ ...weatherPopupContent(d.alerts),
+        x: rect.left - containerRect.left + rect.width / 2, y: rect.top - containerRect.top });
+      return;
     }
     if (d._kind === 'crossBorder' && this.popup) {
       const rect = anchor.getBoundingClientRect();
@@ -1719,8 +1746,24 @@ export class GlobeMap {
       });
       return;
     }
+    if (d._kind === 'newsLocation') {
+      if (this.popup) {
+        const rect = anchor.getBoundingClientRect();
+        const containerRect = this.container.getBoundingClientRect();
+        this.hideTooltip();
+        this.popup.show({
+          type: 'news',
+          data: d.news,
+          x: rect.left - containerRect.left + rect.width / 2,
+          y: rect.top - containerRect.top,
+        });
+      } else {
+        this.showMarkerTooltip(d, anchor);
+      }
+      this.onNewsClick?.(d.news);
+      return;
+    }
     this.showMarkerTooltip(d, anchor);
-    if (d._kind === 'newsLocation') this.onNewsClick?.(d);
   }
 
   private showMarkerTooltip(d: GlobeMarker, anchor: HTMLElement): void {
@@ -1801,10 +1844,6 @@ export class GlobeMap {
         + `<br><span style="opacity:.7;">${d.vesselCount} ${t('components.deckgl.tooltip.vessels')}</span>`
         + (actLabel ? `<br><span style="opacity:.6;font-size:calc(10px * var(--wm-panel-effective-scale, 1));">${t('components.deckgl.tooltip.activity')}: ${esc(actLabel)}</span>` : '')
         + (d.region ? `<br><span style="opacity:.6;font-size:calc(10px * var(--wm-panel-effective-scale, 1));">${esc(d.region)}</span>` : '');
-    } else if (d._kind === 'weather') {
-      const wc = d.severity === 'Extreme' ? '#ff0044' : d.severity === 'Severe' ? '#ff6600' : '#88aaff';
-      html = `<span style="color:${wc};font-weight:bold;">⚡ ${esc(severityLabel(d.severity, { upper: false }))}</span>` +
-             `<br><span style="opacity:.7;white-space:normal;display:block;">${esc(d.headline.slice(0, 90))}</span>`;
     } else if (d._kind === 'radiation') {
       const rc = d.severity === 'spike' ? '#ff3030' : '#ffaa00';
       html = `<span style="color:${rc};font-weight:bold;">☢ ${esc(severityLabel(d.severity))}</span>` +
@@ -1988,7 +2027,7 @@ export class GlobeMap {
         `</div></div>`;
     } else if (d._kind === 'imageryScene') {
       html = `<span style="color:#00b4ff;font-weight:bold;">&#128752; ${esc(d.satellite)}</span>` +
-             `<br><span style="opacity:.7;">${esc(d.datetime)}</span>`;
+             `<br><span style="opacity:.7;">${esc(formatSceneTime(d.datetime))}</span>`;
       if (d.resolutionM != null || d.mode) {
         const rp: string[] = [];
         if (d.resolutionM != null) rp.push(`${d.resolutionM}m`);
@@ -1997,7 +2036,7 @@ export class GlobeMap {
       }
       if (isAllowedPreviewUrl(d.previewUrl)) {
         const safeHref = escapeHtml(new URL(d.previewUrl!).href);
-        html += `<br><img src="${safeHref}" referrerpolicy="no-referrer" style="max-width:180px;max-height:120px;margin-top:4px;border-radius:4px;" class="imagery-preview" alt="">`;
+        html += `<br><img src="${safeHref}" referrerpolicy="no-referrer" loading="lazy" decoding="async" style="max-width:180px;max-height:120px;margin-top:4px;border-radius:4px;" class="imagery-preview" alt="">`;
       }
     } else if (d._kind === 'webcam') {
       html = '';
@@ -2450,6 +2489,7 @@ export class GlobeMap {
         if (layer) {
           const checked = (input as HTMLInputElement).checked;
           this.layers[layer] = checked;
+          if (checked) this.ensureStaticDataForLayer(layer);
           this.flushLayerChannels(layer);
           this.onLayerChangeCb?.(layer, checked, 'user');
           this.enforceLayerLimit();
@@ -2639,7 +2679,7 @@ export class GlobeMap {
       add('military', this.vessels, { rank: m => (m._kind === 'vessel' && m.type === 'carrier' ? 1 : 0) });
       add('military', this.clusterMarkersInRange(cutoff));
     }
-    if (this.layers.weather) add('weather', this.weatherMarkers);
+    if (this.layers.weather) add('weather', this.weatherMarkersInRange(cutoff));
     if (this.layers.natural) {
       add('natural', this.naturalMarkers);
       add('natural', this.earthquakeMarkers, { rank: m => (m._kind === 'earthquake' ? m.magnitude : 0) });
@@ -2660,8 +2700,16 @@ export class GlobeMap {
     if (this.layers.reservoirLevels) add('reservoirLevels', this.reservoirMarkers);
     if (this.layers.iranAttacks) add('iranAttacks', this.iranMarkers);
     if (this.layers.outages) {
-      add('outages', this.outageMarkers);
-      add('outages', this.trafficAnomalyMarkers);
+      const now = Date.now();
+      const outageCutoff = outageTimeRangeCutoff(this.timeRange, now);
+      const outagesInRange = outageCutoff == null
+        ? this.outageMarkers
+        : this.outageMarkers.filter(m => intervalOverlapsTimeRange(m._time, m._endTime, outageCutoff, now));
+      if (outagesInRange.length) groups.push({ layer: 'outages', markers: outagesInRange });
+      const anomaliesInRange = cutoff == null
+        ? this.trafficAnomalyMarkers
+        : this.trafficAnomalyMarkers.filter(m => intervalOverlapsTimeRange(m._time, m._endTime, cutoff, now));
+      if (anomaliesInRange.length) groups.push({ layer: 'outages', markers: anomaliesInRange });
       add('outages', this.ddosMarkers);
     }
     if (this.layers.cyberThreats) add('cyberThreats', this.cyberMarkers);
@@ -2796,25 +2844,37 @@ export class GlobeMap {
     return cutoff == null ? items : items.filter(item => item._time == null || item._time >= cutoff);
   }
 
-  /** The cluster with only the vessels seen inside the selected range, centered on them, or null when fewer than two are. */
+  /** The cluster with only the vessels seen inside the selected range, anchored on a surviving member, or null when fewer than two are. */
   private vesselClusterInRange(cluster: MilitaryVesselCluster, cutoff: number | null): MilitaryVesselCluster | null {
     if (cutoff == null || !cluster.vessels?.length) return cluster;
     const vessels = cluster.vessels.filter(v => (parseTimestamp(v.lastAisUpdate) ?? Infinity) >= cutoff);
     if (vessels.length === cluster.vessels.length) return cluster;
     // A lone vessel is already drawn as its own marker, and clusters are built from two or more.
     if (vessels.length < 2) return null;
-    const rad = Math.PI / 180;
+    const anchor = pickClusterAnchor(vessels);
     return {
       ...cluster,
       vessels,
       vesselCount: vessels.length,
-      lat: vessels.reduce((sum, v) => sum + v.lat, 0) / vessels.length,
-      // Circular mean, so a group straddling the date line stays in the Pacific.
-      lon: Math.atan2(
-        vessels.reduce((sum, v) => sum + Math.sin(v.lon * rad), 0),
-        vessels.reduce((sum, v) => sum + Math.cos(v.lon * rad), 0),
-      ) / rad,
+      lat: anchor.lat,
+      lon: anchor.lon,
     };
+  }
+
+  /** One marker per point, so alerts sharing a centroid are not stacked out of reach (#11871). */
+  private weatherMarkersInRange(cutoff: number | null): WeatherMarker[] {
+    const inRange = this.weatherAlerts.filter(a => cutoff == null || a._time == null || a._time >= cutoff);
+    const keys = new Map(inRange.map(a => [a.alert, a._key]));
+    const previous = this.weatherMarkersByContent;
+    this.weatherMarkersByContent = new Map();
+    return groupWeatherAlertsByPoint(inRange.map(a => a.alert)).map(group => {
+      const key = group.map(a => keys.get(a)).join('\n');
+      const lead = group[0]!;
+      const marker = previous.get(key)
+        ?? { _kind: 'weather' as const, _lat: lead.centroid![1], _lng: lead.centroid![0], alerts: group }; // centroid is [lon, lat]
+      this.weatherMarkersByContent.set(key, marker);
+      return marker;
+    });
   }
 
   private clusterMarkersInRange(cutoff: number | null): ClusterMarker[] {
@@ -3222,24 +3282,49 @@ export class GlobeMap {
       case 'pipelines':
         if (!this.globePaths.length) {
           this.globePaths = [
-            ...(UNDERSEA_CABLES as UnderseaCable[]).map(c => ({
-              id: c.id,
-              name: c.name,
-              points: c.points,
-              pathType: 'cable' as const,
-              status: 'ok',
-            })),
-            ...(PIPELINES as Pipeline[]).map(p => ({
-              id: p.id,
-              name: p.name,
-              points: p.points,
-              pathType: p.type,
-              status: p.status,
-            })),
+            ...(UNDERSEA_CABLES as UnderseaCable[]).flatMap(c =>
+              getCableSegments(c).map(points => ({
+                id: c.id,
+                name: c.name,
+                points,
+                pathType: 'cable' as const,
+                status: 'ok',
+              }))
+            ),
+            ...this.buildPipelinePaths(),
           ];
+        }
+        // Route files are fetched only once pipelines are shown; cables alone never need them.
+        if (!this.destroyed && this.layers.pipelines) {
+          // Paths built while pipelines were off can predate routes another map already loaded;
+          // ensurePipelineRoutes() does not notify once every file is in, so rebuild them here.
+          this.refreshPipelinePaths();
+          this.unsubscribePipelineRoutes?.();
+          this.unsubscribePipelineRoutes = ensurePipelineRoutes(this.onPipelineRoutesLoaded);
         }
         break;
     }
+  }
+
+  /** Rebuild the pipeline entries of globePaths if they predate the cached route set. Returns whether they changed. */
+  private refreshPipelinePaths(): boolean {
+    if (!this.globePaths.length || getCachedPipelineRoutes() === this.globePathsRouteSet) return false;
+    this.globePaths = [...this.globePaths.filter(p => p.pathType === 'cable'), ...this.buildPipelinePaths()];
+    return true;
+  }
+
+  /** Catalog pipelines, on their GEM routes where the route files have one. */
+  private buildPipelinePaths(): GlobePath[] {
+    const routeSet = getCachedPipelineRoutes();
+    this.globePathsRouteSet = routeSet;
+    return resolveStaticPipelineRoutes(PIPELINES as Pipeline[], routeSet).map(p => ({
+      id: p.id,
+      name: p.name,
+      points: p.points,
+      pathType: p.type,
+      status: p.status,
+      approximate: p.approximate,
+    }));
   }
 
   private setMilitaryBaseMarkers(bases: MilitaryBase[]): void {
@@ -3381,17 +3466,7 @@ export class GlobeMap {
   }
 
   public setWeatherAlerts(alerts: WeatherAlert[]): void {
-    this.weatherMarkers = (alerts ?? [])
-      .filter(a => a.centroid != null)
-      .map(a => ({
-        _kind: 'weather' as const,
-        _lat: a.centroid![1],   // centroid is [lon, lat]
-        _lng: a.centroid![0],
-        _time: parseTimestamp(a.onset),
-        id: a.id,
-        severity: a.severity ?? 'Minor',
-        headline: a.headline ?? a.event ?? '',
-      }));
+    this.weatherAlerts = (alerts ?? []).map(a => ({ alert: a, _time: parseTimestamp(a.onset), _key: JSON.stringify(a) }));
     this.flushMarkers();
   }
 
@@ -3548,7 +3623,7 @@ export class GlobeMap {
   private updateLayerTruncationLabels(): void {
     const root = this.layerTogglesEl;
     if (!root) return;
-    renderLayerTruncationBadges(root, this.markerTruncation, 'rotate');
+    renderLayerTruncationBadges(root, this.markerTruncation, 'rotate', this.layerFeedCaps);
   }
 
   /**
@@ -3713,6 +3788,7 @@ export class GlobeMap {
     durationMs = SET_CENTER_ROTATION_MS,
   ): void {
     if (!this.globe) return;
+    target = { ...target, altitude: Math.max(target.altitude, this.capAltitude()) };
     this.wakeGlobe();
     const controls = this.controls;
     if (controls) {
@@ -3741,7 +3817,7 @@ export class GlobeMap {
         this.globe.pointOfView(progress === 1 ? target : {
           lat: start.lat + (target.lat - start.lat) * eased,
           lng: start.lng + (target.lng - start.lng) * eased,
-          altitude: start.altitude + (target.altitude - start.altitude) * eased,
+          altitude: Math.max(this.capAltitude(), start.altitude + (target.altitude - start.altitude) * eased),
         }, 0);
         if (progress === 1) {
           this.trySettleViewportMovement(false, generation);
@@ -3774,7 +3850,25 @@ export class GlobeMap {
   /** The point of view that draws (lat, lon) `offset` pixels from the canvas centre at `zoom`. */
   public centerForOffset(lat: number, lon: number, zoom: number, offset: ScreenOffset): { lat: number; lon: number } {
     const camera = this.globe?.camera() as { fov?: number } | undefined;
-    return globeCenterForOffset(lat, lon, mapZoomToGlobeAltitude(zoom), camera?.fov ?? 50, this.getDrawingRect()?.height ?? this.container.clientHeight, offset);
+    return globeCenterForOffset(lat, lon, mapZoomToGlobeAltitude(Math.min(zoom, this.zoomCap ?? Infinity)), camera?.fov ?? 50, this.getDrawingRect()?.height ?? this.container.clientHeight, offset);
+  }
+
+  private capAltitude(): number {
+    return this.zoomCap == null ? 0 : mapZoomToGlobeAltitude(this.zoomCap);
+  }
+
+  /**
+   * Caps how far the globe zooms in, or lifts the cap with null. The cap never goes past the zoom the
+   * texture holds, and a camera already closer is pulled back to it.
+   */
+  public setZoomCap(max: number | null): void {
+    this.zoomCap = max === null ? null : Math.min(max, GLOBE_TEXTURE_MAX_ZOOM);
+    if (!this.globe || !this.controls) return;
+    const minAltitude = this.zoomCap === null ? 0.01 : mapZoomToGlobeAltitude(this.zoomCap);
+    this.controls.minDistance = 100 * (1 + minAltitude);
+    if (this.viewportTarget) this.viewportTarget.altitude = Math.max(this.viewportTarget.altitude, minAltitude);
+    const pov = this.globe.pointOfView();
+    if (pov && pov.altitude < minAltitude) this.globe.pointOfView({ ...pov, altitude: minAltitude }, 0);
   }
 
   /** The canvas at the size the globe last drew; its CSS stretches it to a resized container before the renderer catches up. */
@@ -4133,11 +4227,12 @@ export class GlobeMap {
   }
 
   public setOutages(outages: InternetOutage[]): void {
-    this.outageMarkers = (outages ?? []).filter(o => o.lat != null && o.lon != null).map(o => ({
+    this.outageMarkers = (outages ?? []).filter(o => hasPlottableCoords(o.lat, o.lon)).map(o => ({
       _kind: 'outage' as const,
       _lat: o.lat,
       _lng: o.lon,
       _time: parseTimestamp(o.pubDate),
+      _endTime: parseTimestamp(o.endDate),
       id: o.id,
       title: o.title ?? '',
       severity: o.severity ?? 'partial',
@@ -4148,12 +4243,13 @@ export class GlobeMap {
 
   public setTrafficAnomalies(anomalies: ProtoTrafficAnomaly[]): void {
     this.trafficAnomalyMarkers = (anomalies ?? [])
-      .filter(a => a.latitude !== 0 || a.longitude !== 0)
+      .filter(a => hasPlottableCoords(a.latitude, a.longitude))
       .map(a => ({
         _kind: 'trafficAnomaly' as const,
         _lat: a.latitude,
         _lng: a.longitude,
         _time: parseTimestamp(a.startDate),
+        _endTime: a.endDate ? parseTimestamp(a.endDate) : null,
         id: a.uuid || `ta-${a.locationCode}-${a.startDate}`,
         type: a.type || '',
         locationName: a.locationName || '',
@@ -4163,7 +4259,7 @@ export class GlobeMap {
 
   public setDdosLocations(hits: DdosLocationHit[]): void {
     this.ddosMarkers = (hits ?? [])
-      .filter(h => h.latitude !== 0 || h.longitude !== 0)
+      .filter(h => hasPlottableCoords(h.latitude, h.longitude))
       .map(h => ({
         _kind: 'ddosHit' as const,
         _lat: h.latitude,
@@ -4313,6 +4409,7 @@ export class GlobeMap {
         _lng: d.lon,
         _time: parseTimestamp(d.timestamp),
         id: `news-${i}-${d.title.slice(0, 20)}`,
+        news: d,
         article: d.article,
         title: d.title,
         threatLevel: d.threatLevel ?? 'info',
@@ -4330,10 +4427,10 @@ export class GlobeMap {
   public setSpeciesRecoveryZones(_zones: any[]): void {}
   public setRenewableInstallations(_installations: any[]): void {}
   public setCyberThreats(threats: CyberThreat[]): void {
-    this.cyberMarkers = (threats ?? []).filter(t => t.lat != null && t.lon != null).map(t => ({
+    this.cyberMarkers = (threats ?? []).filter(t => hasPlottableCoords(t.lat, t.lon)).map(t => ({
       _kind: 'cyber' as const,
-      _lat: t.lat,
-      _lng: t.lon,
+      _lat: t.lat!,
+      _lng: t.lon!,
       _time: parseTimestamp(t.lastSeen ?? t.firstSeen),
       id: t.id,
       indicator: t.indicator ?? '',
@@ -4356,7 +4453,8 @@ export class GlobeMap {
     }));
     this.flushMarkers();
   }
-  public setFires(fires: Array<{ lat: number; lon: number; brightness: number; region: string; [key: string]: any }>): void {
+  public setFires(fires: Array<{ lat: number; lon: number; brightness: number; region: string; [key: string]: any }>, feedCap: LayerFeedCap | null = null): void {
+    this.layerFeedCaps = feedCap ? { fires: feedCap } : {};
     this.fireMarkers = (fires ?? []).filter(f => f.lat != null && f.lon != null).map(f => ({
       _kind: 'fire' as const,
       _lat: f.lat,
@@ -4814,6 +4912,8 @@ export class GlobeMap {
   // ─── Destroy ──────────────────────────────────────────────────────────────
 
   public destroy(): void {
+    this.unsubscribePipelineRoutes?.();
+    this.unsubscribePipelineRoutes = null;
     this.pendingMarkerGestureCleanup?.();
     this.controlDisclosureCleanups.forEach(cleanup => cleanup());
     this.controlDisclosureCleanups = [];
